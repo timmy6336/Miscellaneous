@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { estimateCalories, findFood, formatCalories, recipeCalories } from '../src/nutrition';
+import { estimateCalories, estimateNutrition, findFood, formatCalories, formatGrams, macroSplit, missingMacros, recipeCalories, recipeNutrition } from '../src/nutrition';
 import { parseIngredient, parseRecipe } from '../src/parse';
 
 const kcal = (line: string) => {
@@ -42,4 +42,37 @@ test('recipe totals skip optional and unknown items', () => {
 
   const odd = recipeCalories([parseIngredient('2 cups mystery mix')!, parseIngredient('salt, to taste')!], 2);
   assert.deepEqual(odd.unknown, ['mystery mix']); // "to taste" isn't flagged
+});
+
+test('every food has macros', () => {
+  assert.deepEqual(missingMacros(), []);
+});
+
+test('macro estimates', () => {
+  const n = (line: string) => {
+    const e = estimateNutrition(parseIngredient(line)!)!;
+    return [formatGrams(e.protein), formatGrams(e.carbs), formatGrams(e.fat)];
+  };
+  assert.deepEqual(n('1 lb chicken breast'), ['102', '0', '12']);
+  assert.deepEqual(n('1 cup cooked rice'), ['5.1', '53', '0.6']);
+  assert.deepEqual(n('2 large eggs'), ['13', '0.7', '9.5']);
+  assert.deepEqual(n('1 Tbsp olive oil'), ['0', '0', '13']);
+  assert.deepEqual(n('2 Tbsp honey'), ['0.1', '34', '0']);
+});
+
+test('recipe macros for the gochujang example', () => {
+  const r = parseRecipe(readFileSync(new URL('./fixtures/gochujang.txt', import.meta.url), 'utf8'));
+  const n = recipeNutrition(r.ingredients, 6);
+  assert.equal(formatCalories(n.total.kcal), '420–485');
+  assert.equal(formatGrams(n.total.protein), '6.2–8.6');
+  assert.equal(formatGrams(n.total.carbs), '69–80');
+  assert.equal(formatGrams(n.total.fat), '15');
+  assert.equal(formatGrams(n.perServing.carbs), '11–13');
+  const split = macroSplit(n.total);
+  assert.ok(Math.abs(split.protein + split.carbs + split.fat - 1) < 1e-9);
+  assert.ok(split.carbs > 0.6 && split.carbs < 0.7); // honey + gochujang
+  // 4/4/9 kcal per gram should land near the calorie estimate.
+  const mid = (e: { min: number; max: number }) => (e.min + e.max) / 2;
+  const fromMacros = 4 * mid(n.total.protein) + 4 * mid(n.total.carbs) + 9 * mid(n.total.fat);
+  assert.ok(Math.abs(fromMacros - mid(n.total.kcal)) / mid(n.total.kcal) < 0.1);
 });

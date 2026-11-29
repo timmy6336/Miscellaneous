@@ -1,12 +1,12 @@
-// Offline calorie estimates. Each food has calories per 100 g, a density (g per
-// ml) for volume measures, and the weight of one item for counts ("4 garlic
-// cloves", "2 eggs"). Values are typical figures (USDA-style) and meant as
-// estimates, not exact nutrition data.
+// Offline nutrition estimates. Each food has calories and macros (protein,
+// carbs, fat) per 100 g, a density (g per ml) for volume measures, and the
+// weight of one item for counts ("4 garlic cloves", "2 eggs"). Values are
+// typical figures (USDA-style) and meant as estimates, not exact nutrition data.
 
 import { Ingredient, Qty } from './types';
 import { UNITS } from './units';
 
-type Food = { kcal: number; density?: number; each?: number };
+type Food = { kcal: number; protein: number; carbs: number; fat: number; density?: number; each?: number };
 
 // [names, kcal per 100 g, g per ml, g per item]
 const TABLE: [string[], number, number?, number?][] = [
@@ -182,8 +182,61 @@ const TABLE: [string[], number, number?, number?][] = [
   [['tempeh'], 192, undefined, 226],
 ];
 
+// Protein, carbs, fat in g per 100 g, keyed by the first name of each TABLE row.
+const MACROS: Record<string, [number, number, number]> = {
+  gochujang: [4, 46, 1.5], 'soy sauce': [8.1, 4.9, 0.6], 'coconut aminos': [0, 22, 0], 'fish sauce': [5, 3.6, 0],
+  'oyster sauce': [1.4, 11, 0.3], hoisin: [3.3, 44, 3.4], worcestershire: [0, 19.5, 0], sriracha: [1.9, 19, 0.9],
+  'hot sauce': [0.5, 1.8, 0.4], ketchup: [1, 27, 0.1], mustard: [4, 6, 3.3], mayonnaise: [1, 0.6, 75],
+  'bbq sauce': [0.8, 41, 0.6], miso: [12, 26, 6], tahini: [17, 21, 54], 'peanut butter': [25, 20, 50],
+  'tomato paste': [4.3, 19, 0.5], 'tomato sauce': [1.4, 6.5, 0.3], salsa: [1.5, 7, 0.2], pesto: [5, 6, 40],
+  harissa: [3, 13, 9], 'curry paste': [2, 13, 7],
+  'rice vinegar': [0, 0.9, 0], 'apple cider vinegar': [0, 0.9, 0], balsamic: [0.5, 17, 0], 'red wine vinegar': [0, 0.3, 0],
+  'lemon juice': [0.4, 6.9, 0.2], 'lime juice': [0.4, 8.4, 0.1], 'orange juice': [0.7, 10.4, 0.2], mirin: [0.2, 43, 0],
+  'rice wine': [0.5, 5, 0], 'white wine': [0.1, 2.6, 0], beer: [0.5, 3.6, 0], water: [0, 0, 0],
+  'chicken broth': [1, 0.5, 0.2], 'coconut milk': [2.3, 5.5, 24], milk: [3.2, 4.8, 3.3], 'skim milk': [3.4, 5, 0.1],
+  'almond milk': [1, 3, 1.2], 'heavy cream': [2.8, 2.7, 36], 'half and half': [3.1, 4.3, 11.5], buttermilk: [3.3, 4.8, 0.9],
+  honey: [0.3, 82, 0], 'maple syrup': [0, 67, 0.1], agave: [0, 76, 0.5], molasses: [0, 75, 0.1],
+  sugar: [0, 100, 0], 'brown sugar': [0.1, 98, 0], 'powdered sugar': [0, 100, 0], 'corn syrup': [0, 77, 0],
+  'sesame oil': [0, 0, 100], 'olive oil': [0, 0, 100], 'avocado oil': [0, 0, 100], butter: [0.9, 0.1, 81],
+  ghee: [0, 0, 100], lard: [0, 0, 100],
+  garlic: [6.4, 33, 0.5], 'garlic powder': [17, 73, 0.7], ginger: [1.8, 18, 0.8], 'ground ginger': [9, 72, 4.2],
+  'ginger paste': [2, 20, 3], onion: [1.1, 9.3, 0.1], shallot: [2.5, 17, 0.1], 'green onion': [1.8, 7.3, 0.2],
+  'onion powder': [10, 79, 1], leek: [1.5, 14, 0.3], 'bell pepper': [1, 6, 0.3], jalapeno: [0.9, 6.5, 0.4],
+  tomato: [0.9, 3.9, 0.2], carrot: [0.9, 9.6, 0.2], celery: [0.7, 3, 0.2], potato: [2, 17, 0.1],
+  'sweet potato': [1.6, 20, 0.1], broccoli: [2.8, 6.6, 0.4], cauliflower: [1.9, 5, 0.3], spinach: [2.9, 3.6, 0.4],
+  kale: [4.3, 8.8, 0.9], lettuce: [1.4, 2.9, 0.2], cabbage: [1.3, 5.8, 0.1], kimchi: [1.1, 2.4, 0.5],
+  mushroom: [3.1, 3.3, 0.3], zucchini: [1.2, 3.1, 0.3], eggplant: [1, 6, 0.2], cucumber: [0.7, 3.6, 0.1],
+  corn: [3.3, 19, 1.4], peas: [5.4, 14, 0.4], 'green beans': [1.8, 7, 0.2], avocado: [2, 8.5, 14.7],
+  lemon: [1.1, 9.3, 0.3], lime: [0.7, 10.5, 0.2], orange: [0.9, 11.8, 0.1], apple: [0.3, 13.8, 0.2],
+  banana: [1.1, 22.8, 0.3], berries: [0.8, 12, 0.4], raisins: [3.1, 79, 0.5],
+  'black pepper': [10.4, 64, 3.3], salt: [0, 0, 0], gochugaru: [12, 55, 14], cayenne: [12, 57, 17],
+  paprika: [14, 54, 13], 'chili powder': [13.5, 50, 14], cumin: [18, 44, 22], coriander: [12, 55, 18],
+  turmeric: [9.7, 67, 3.3], cinnamon: [4, 81, 1.2], nutmeg: [5.8, 49, 36], 'curry powder': [14, 56, 14],
+  'garam masala': [11, 55, 12], oregano: [9, 64, 4.3], 'fresh basil': [3, 5, 0.6], vanilla: [0.1, 12.7, 0.1],
+  'sesame seeds': [17.7, 23, 49.7],
+  flour: [10, 76, 1], cornstarch: [0.3, 91, 0.1], 'baking soda': [0, 0, 0], cocoa: [20, 58, 14],
+  'chocolate chips': [4.2, 64, 30], oats: [16.9, 66, 6.9], breadcrumbs: [13, 72, 5.3], rice: [6.6, 79, 0.6],
+  'cooked rice': [2.7, 28, 0.3], pasta: [13, 75, 1.5], quinoa: [14, 64, 6], lentils: [25, 63, 1.1],
+  chickpeas: [7, 22.5, 2.6], 'black beans': [6, 16, 0.3], bread: [9, 49, 3.2], tortilla: [8, 50, 8],
+  'corn tortillas': [5.7, 45, 2.9], almonds: [21, 22, 50], walnuts: [15, 14, 65], cashews: [22, 25, 46],
+  egg: [12.6, 0.7, 9.5], 'egg white': [10.9, 0.7, 0.2], 'egg yolk': [15.9, 3.6, 26.5], cheddar: [23, 3.1, 33],
+  parmesan: [38, 4.1, 29], mozzarella: [28, 3.1, 17], feta: [14, 4.1, 21], 'cream cheese': [6, 4.1, 34],
+  ricotta: [11, 3, 13], 'sour cream': [2.4, 4.6, 19], 'greek yogurt': [10, 3.9, 1.9],
+  'chicken breast': [22.5, 0, 2.6], 'chicken thigh': [18, 0, 11], chicken: [19, 0, 9], 'ground chicken': [17.5, 0, 8.3],
+  'turkey breast': [24, 0, 4], 'ground beef': [17, 0, 20], steak: [26, 0, 10], pork: [21, 0, 10],
+  'ground pork': [17, 0, 21], bacon: [13, 1.4, 40], sausage: [13, 2, 27], ham: [21, 1.5, 6],
+  salmon: [20, 0, 13], shrimp: [20, 0.9, 0.5], tuna: [26, 0, 1], cod: [18, 0, 0.7],
+  tofu: [12, 2.5, 6.5], tempeh: [20, 7.6, 11],
+};
+
 const FOODS = new Map<string, Food>();
-for (const [names, kcal, density, each] of TABLE) for (const n of names) FOODS.set(n, { kcal, density, each });
+for (const [names, kcal, density, each] of TABLE) {
+  const [protein, carbs, fat] = MACROS[names[0]] ?? [0, 0, 0];
+  for (const n of names) FOODS.set(n, { kcal, protein, carbs, fat, density, each });
+}
+
+/** Foods in TABLE with no MACROS entry (should be none; checked by a test). */
+export const missingMacros = () => TABLE.map(([names]) => names[0]).filter((n) => !MACROS[n]);
 
 // Longest names first, so "ground ginger" wins over "ginger" and
 // "sesame oil" over "oil".
@@ -213,46 +266,95 @@ function gramsPerUnit(unit: string | null, food: Food): number | null {
 
 export type Estimate = { min: number; max: number };
 
-/** Estimated calories for an ingredient as written, or null if unknown. */
-export function estimateCalories(ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>): Estimate | null {
+/** Calories and macros (grams), each a range because amounts can be ranges. */
+export type Nutrition = { kcal: Estimate; protein: Estimate; carbs: Estimate; fat: Estimate };
+
+export const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat'] as const;
+
+const zero = (): Nutrition => ({ kcal: { min: 0, max: 0 }, protein: { min: 0, max: 0 }, carbs: { min: 0, max: 0 }, fat: { min: 0, max: 0 } });
+
+function addInto(into: Nutrition, n: Nutrition) {
+  for (const k of NUTRIENTS) {
+    into[k].min += n[k].min;
+    into[k].max += n[k].max;
+  }
+}
+
+export function scaleNutrition(n: Nutrition, f: number): Nutrition {
+  const out = zero();
+  for (const k of NUTRIENTS) out[k] = { min: n[k].min * f, max: n[k].max * f };
+  return out;
+}
+
+/** Estimated calories and macros for an ingredient as written, or null if unknown. */
+export function estimateNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>): Nutrition | null {
   if (!ing.qty) return null;
   const match = findFood(ing.name);
   if (!match) return null;
   const grams = gramsPerUnit(ing.unit, match.food);
   if (grams === null) return null;
-  const per = (grams * match.food.kcal) / 100;
-  return { min: ing.qty.min * per, max: ing.qty.max * per };
+  const f = match.food;
+  const range = (per100: number) => ({ min: (ing.qty!.min * grams * per100) / 100, max: (ing.qty!.max * grams * per100) / 100 });
+  return { kcal: range(f.kcal), protein: range(f.protein), carbs: range(f.carbs), fat: range(f.fat) };
 }
 
-export type RecipeCalories = {
-  total: Estimate;
-  perServing: Estimate;
+/** Estimated calories for an ingredient as written, or null if unknown. */
+export const estimateCalories = (ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>): Estimate | null => estimateNutrition(ing)?.kcal ?? null;
+
+export type RecipeNutrition = {
+  total: Nutrition;
+  perServing: Nutrition;
+  /** Optional ingredients, not included in the total. */
+  optional: Nutrition;
   /** Non-optional ingredients that couldn't be estimated. */
   unknown: string[];
-  /** Optional ingredients, not included in the total. */
-  optional: Estimate;
   counted: number;
 };
 
-export function recipeCalories(ingredients: Ingredient[], servings: number): RecipeCalories {
-  const total: Estimate = { min: 0, max: 0 };
-  const optional: Estimate = { min: 0, max: 0 };
+export function recipeNutrition(ingredients: Ingredient[], servings: number): RecipeNutrition {
+  const total = zero();
+  const optional = zero();
   const unknown: string[] = [];
   let counted = 0;
   for (const ing of ingredients) {
-    const e = estimateCalories(ing);
-    if (!e) {
+    const n = estimateNutrition(ing);
+    if (!n) {
       // "salt, to taste" has no amount, so there's nothing to count.
       if (!ing.optional && ing.qty) unknown.push(ing.name);
       continue;
     }
-    const into = ing.optional ? optional : total;
-    into.min += e.min;
-    into.max += e.max;
+    addInto(ing.optional ? optional : total, n);
     if (!ing.optional) counted++;
   }
-  const s = Math.max(1, servings);
-  return { total, perServing: { min: total.min / s, max: total.max / s }, unknown, optional, counted };
+  return { total, perServing: scaleNutrition(total, 1 / Math.max(1, servings)), optional, unknown, counted };
+}
+
+/** Calories only (kept for the list screen and older callers). */
+export function recipeCalories(ingredients: Ingredient[], servings: number) {
+  const n = recipeNutrition(ingredients, servings);
+  return { total: n.total.kcal, perServing: n.perServing.kcal, optional: n.optional.kcal, unknown: n.unknown, counted: n.counted };
+}
+
+/** Share of calories from protein / carbs / fat (4/4/9 kcal per g), using midpoints. */
+export function macroSplit(n: Nutrition): { protein: number; carbs: number; fat: number } {
+  const mid = (e: Estimate) => (e.min + e.max) / 2;
+  const p = mid(n.protein) * 4;
+  const c = mid(n.carbs) * 4;
+  const f = mid(n.fat) * 9;
+  const sum = p + c + f;
+  if (!sum) return { protein: 0, carbs: 0, fat: 0 };
+  return { protein: p / sum, carbs: c / sum, fat: f / sum };
+}
+
+/** Grams: "12", "3.5", "0.4", "8–11". */
+export function formatGrams(e: Estimate, scale = 1): string {
+  const r = (n: number) => {
+    const v = n * scale;
+    return v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : v > 0 ? String(Math.round(v * 10) / 10 || 0.1) : '0';
+  };
+  const a = r(e.min);
+  const b = r(e.max);
+  return a === b ? a : `${a}–${b}`;
 }
 
 export function formatCalories(e: Estimate, scale = 1): string {

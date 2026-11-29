@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Chip } from '../components/ui';
 import { relative, shortDate } from '../dates';
-import { formatCalories, recipeCalories } from '../nutrition';
+import { formatCalories, formatGrams, recipeNutrition } from '../nutrition';
 import { lastMade, nextPlanned, SortMode, sortRecipes } from '../recipes';
 import { Theme } from '../theme';
 import { Recipe } from '../types';
@@ -63,7 +63,7 @@ export function RecipeList({
         renderItem={({ item: r }) => {
           const last = lastMade(r);
           const next = nextPlanned(r, today);
-          const cal = recipeCalories(r.ingredients, r.servings);
+          const nut = recipeNutrition(r.ingredients, r.servings);
           return (
             <Pressable
               onPress={() => onOpen(r.id)}
@@ -82,7 +82,14 @@ export function RecipeList({
               <View style={styles.meta}>
                 <Tag t={t} icon="checkmark-circle" color={last ? t.made : t.faint} text={last ? `Made ${relative(last, today)}${r.made.length > 1 ? ` · ${r.made.length}×` : ''}` : 'Never made'} />
                 {next && <Tag t={t} icon="calendar" color={t.planned} text={`Planned ${shortDate(next, today)}`} />}
-                {cal.counted > 0 && <Tag t={t} icon="flame-outline" color={t.muted} text={`${formatCalories(cal.perServing)} kcal/serving`} />}
+                {nut.counted > 0 && (
+                  <Tag
+                    t={t}
+                    icon="flame-outline"
+                    color={t.muted}
+                    text={`${formatCalories(nut.perServing.kcal)} kcal · P ${formatGrams(nut.perServing.protein)} · C ${formatGrams(nut.perServing.carbs)} · F ${formatGrams(nut.perServing.fat)} g per serving`}
+                  />
+                )}
               </View>
             </Pressable>
           );
@@ -100,7 +107,7 @@ function Tag({ t, icon, color, text }: { t: Theme; icon: React.ComponentProps<ty
   return (
     <View style={styles.tag}>
       <Ionicons name={icon} size={14} color={color} />
-      <Text style={[styles.tagText, { color: t.muted }]}>{text}</Text>
+      <Text style={[styles.tagText, { color: t.muted, flexShrink: 1 }]}>{text}</Text>
     </View>
   );
 }
@@ -115,7 +122,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700' },
   desc: { fontSize: 14, marginTop: 3 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginTop: 10 },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   tagText: { fontSize: 13 },
   empty: { alignItems: 'center', paddingTop: 60, gap: 8, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '600' },

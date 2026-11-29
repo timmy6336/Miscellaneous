@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, DatePickerSheet, IconButton, SectionTitle, Stepper } from '../components/ui';
 import { relative, shortDate } from '../dates';
-import { estimateCalories, formatCalories, recipeCalories } from '../nutrition';
+import { NutritionCard } from '../components/NutritionCard';
+import { estimateCalories, formatCalories } from '../nutrition';
 import { lastMade, markMade, nextPlanned, plan, unmarkMade, unplan } from '../recipes';
 import { Theme } from '../theme';
 import { Ingredient, Recipe } from '../types';
@@ -32,7 +33,6 @@ export function RecipeDetail({
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [picker, setPicker] = useState<null | 'made' | 'plan'>(null);
   const scale = servings / Math.max(1, r.servings);
-  const cal = useMemo(() => recipeCalories(r.ingredients, r.servings), [r.ingredients, r.servings]);
   const last = lastMade(r);
   const next = nextPlanned(r, today);
   const upcoming = r.planned.filter((d) => d >= today);
@@ -84,28 +84,7 @@ export function RecipeDetail({
           <Stat t={t} label="Next planned" value={next ? relative(next, today) : '—'} sub={next ? shortDate(next, today) : undefined} color={t.planned} />
         </View>
 
-        {/* Calories */}
-        <View style={[styles.calCard, { backgroundColor: t.card, borderColor: t.border }]}>
-          <Ionicons name="flame-outline" size={22} color={t.accent} />
-          <View style={{ flex: 1 }}>
-            {cal.counted > 0 ? (
-              <>
-                <Text style={[styles.calMain, { color: t.text }]}>
-                  ≈ {formatCalories(cal.perServing)} kcal per serving
-                </Text>
-                <Text style={{ color: t.muted, fontSize: 13 }}>
-                  {formatCalories(cal.total)} kcal total for {r.servings} serving{r.servings === 1 ? '' : 's'}
-                  {cal.optional.max > 0 ? ` · optional extras add ${formatCalories(cal.optional)}` : ''}
-                </Text>
-                {cal.unknown.length > 0 && (
-                  <Text style={{ color: t.faint, fontSize: 12, marginTop: 2 }}>Not counted (unknown): {cal.unknown.join(', ')}</Text>
-                )}
-              </>
-            ) : (
-              <Text style={{ color: t.muted }}>Add ingredients with amounts to see a calorie estimate.</Text>
-            )}
-          </View>
-        </View>
+        <NutritionCard t={t} ingredients={r.ingredients} servings={r.servings} shownServings={servings} />
 
         <SectionTitle
           t={t}
@@ -239,8 +218,6 @@ const styles = StyleSheet.create({
   desc: { fontSize: 15, lineHeight: 21, marginTop: 6 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, marginTop: 10 },
   stats: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12, marginTop: 16 },
-  calCard: { flexDirection: 'row', gap: 12, alignItems: 'center', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 14, marginTop: 14 },
-  calMain: { fontSize: 16, fontWeight: '700' },
   group: { fontSize: 15, fontWeight: '700', marginTop: 10, marginBottom: 4 },
   ingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 7 },
   ingText: { fontSize: 16, lineHeight: 22 },

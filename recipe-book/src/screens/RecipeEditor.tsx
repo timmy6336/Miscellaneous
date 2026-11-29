@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Button, Chip, Field, IconButton, SectionTitle, Sheet, Stepper } from '../components/ui';
-import { estimateCalories, formatCalories } from '../nutrition';
+import { estimateNutrition, formatCalories, formatGrams } from '../nutrition';
 import { parseIngredient, parseIngredientList, parseRecipe, parseSteps } from '../parse';
 import { applyParsed } from '../recipes';
 import { Theme } from '../theme';
@@ -206,7 +206,7 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
 
   const qty = amount.trim() ? matchQty(amount.trim())?.qty ?? null : null;
   const draft: Ingredient = { ...initial, qty, unit, name: name.trim(), note: note.trim() || null, optional };
-  const kcal = estimateCalories(draft);
+  const nut = estimateNutrition(draft);
   const units = unit && !COMMON_UNITS.includes(unit) ? [...COMMON_UNITS, unit] : COMMON_UNITS;
 
   // Typing a whole line ("2 Tbsp honey, warmed") fills in the fields.
@@ -247,7 +247,11 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
       <View style={[styles.row, { marginBottom: 12 }]}>
         <Ionicons name="flame-outline" size={16} color={t.muted} />
         <Text style={{ color: t.muted, flex: 1 }}>
-          {kcal ? `≈ ${formatCalories(kcal)} kcal` : name ? 'No calorie estimate for this one' : 'Calories will be estimated'}
+          {nut
+            ? `≈ ${formatCalories(nut.kcal)} kcal · protein ${formatGrams(nut.protein)} g · carbs ${formatGrams(nut.carbs)} g · fat ${formatGrams(nut.fat)} g`
+            : name
+              ? 'No nutrition estimate for this one'
+              : 'Calories and macros will be estimated'}
         </Text>
       </View>
       <Button t={t} label="Save ingredient" disabled={!name.trim()} onPress={() => onSave(draft)} />

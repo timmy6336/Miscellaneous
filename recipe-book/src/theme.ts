@@ -16,6 +16,9 @@ const light = {
   error: '#C8322F',
   overlay: 'rgba(0,0,0,0.35)',
   inputBg: '#F4EFEA',
+  protein: '#2F7FD1',
+  carbs: '#E0A100',
+  fat: '#D4537A',
 };
 
 const dark: typeof light = {
@@ -34,6 +37,9 @@ const dark: typeof light = {
   error: '#FF6B6B',
   overlay: 'rgba(0,0,0,0.6)',
   inputBg: '#27231F',
+  protein: '#6AA8F0',
+  carbs: '#F2C14E',
+  fat: '#F07FA0',
 };
 
 export type Theme = typeof light;
