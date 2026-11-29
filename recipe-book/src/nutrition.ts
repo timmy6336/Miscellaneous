@@ -3,7 +3,7 @@
 // weight of one item for counts ("4 garlic cloves", "2 eggs"). Values are
 // typical figures (USDA-style) and meant as estimates, not exact nutrition data.
 
-import { Ingredient, Qty } from './types';
+import { Ingredient, ManualNutrition, Qty } from './types';
 import { UNITS } from './units';
 
 type Food = { kcal: number; protein: number; carbs: number; fat: number; density?: number; each?: number };
@@ -253,7 +253,7 @@ export function findFood(name: string): { name: string; food: Food } | null {
 
 /** Grams for one unit of this ingredient, or null if it can't be worked out. */
 function gramsPerUnit(unit: string | null, food: Food): number | null {
-  if (!unit || ['piece', 'clove', 'head', 'stalk', 'slice', 'stick', 'can', 'jar', 'package'].includes(unit)) {
+  if (!unit || ['piece', 'clove', 'head', 'stalk', 'slice', 'stick', 'can', 'jar', 'package', 'scoop', 'serving'].includes(unit)) {
     if (unit === 'stick' && food.each === undefined) return 113;
     return food.each ?? null;
   }
@@ -298,6 +298,33 @@ export function estimateNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>
   return { kcal: range(f.kcal), protein: range(f.protein), carbs: range(f.carbs), fat: range(f.fat) };
 }
 
+const MACRO_KEYS = ['protein', 'carbs', 'fat'] as const;
+const exact = (v: number): Estimate => ({ min: v, max: v });
+const has = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
+
+export type Resolved = { n: Nutrition; source: 'auto' | 'manual' | 'mixed' };
+
+/**
+ * Nutrition for an ingredient: the user's manual values where given, the
+ * automatic estimate for the rest. Calories left blank are worked out from
+ * the macros (4/4/9 kcal per g) when any macro was entered by hand.
+ */
+export function resolveNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name' | 'manual'>): Resolved | null {
+  const auto = estimateNutrition(ing);
+  const m = ing.manual ?? {};
+  const manualMacro = MACRO_KEYS.some((k) => has(m[k]));
+  if (!has(m.kcal) && !manualMacro) return auto && { n: auto, source: 'auto' };
+
+  const n = zero();
+  for (const k of MACRO_KEYS) n[k] = has(m[k]) ? exact(m[k]!) : auto ? auto[k] : exact(0);
+  if (has(m.kcal)) n.kcal = exact(m.kcal);
+  else if (auto && !manualMacro) n.kcal = auto.kcal;
+  else n.kcal = { min: 4 * n.protein.min + 4 * n.carbs.min + 9 * n.fat.min, max: 4 * n.protein.max + 4 * n.carbs.max + 9 * n.fat.max };
+
+  const allManual = has(m.kcal) && MACRO_KEYS.every((k) => has(m[k]));
+  return { n, source: allManual || !auto ? 'manual' : 'mixed' };
+}
+
 /** Estimated calories for an ingredient as written, or null if unknown. */
 export const estimateCalories = (ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>): Estimate | null => estimateNutrition(ing)?.kcal ?? null;
 
@@ -309,6 +336,8 @@ export type RecipeNutrition = {
   /** Non-optional ingredients that couldn't be estimated. */
   unknown: string[];
   counted: number;
+  /** Ingredients using values typed in by the user. */
+  manual: number;
 };
 
 export function recipeNutrition(ingredients: Ingredient[], servings: number): RecipeNutrition {
@@ -316,17 +345,19 @@ export function recipeNutrition(ingredients: Ingredient[], servings: number): Re
   const optional = zero();
   const unknown: string[] = [];
   let counted = 0;
+  let manual = 0;
   for (const ing of ingredients) {
-    const n = estimateNutrition(ing);
-    if (!n) {
+    const r = resolveNutrition(ing);
+    if (!r) {
       // "salt, to taste" has no amount, so there's nothing to count.
       if (!ing.optional && ing.qty) unknown.push(ing.name);
       continue;
     }
-    addInto(ing.optional ? optional : total, n);
+    addInto(ing.optional ? optional : total, r.n);
     if (!ing.optional) counted++;
+    if (r.source !== 'auto') manual++;
   }
-  return { total, perServing: scaleNutrition(total, 1 / Math.max(1, servings)), optional, unknown, counted };
+  return { total, perServing: scaleNutrition(total, 1 / Math.max(1, servings)), optional, unknown, counted, manual };
 }
 
 /** Calories only (kept for the list screen and older callers). */
@@ -366,3 +397,14 @@ export function formatCalories(e: Estimate, scale = 1): string {
 
 /** Scales a quantity's display when the servings are changed. */
 export const scaleQty = (q: Qty | null, f: number): Qty | null => (q ? { min: q.min * f, max: q.max * f } : null);
+
+/** Numbers from the manual boxes; blank or invalid boxes are left out. Null if all are blank. */
+export function parseManual(fields: Partial<Record<keyof ManualNutrition, string>>): ManualNutrition | null {
+  const out: ManualNutrition = {};
+  for (const key of ['kcal', 'protein', 'carbs', 'fat'] as const) {
+    const raw = (fields[key] ?? '').trim();
+    const v = parseFloat(raw.replace(',', '.'));
+    if (raw && Number.isFinite(v) && v >= 0) out[key] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}

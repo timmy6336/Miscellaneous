@@ -39,6 +39,8 @@ export const UNITS: Record<string, UnitInfo> = {
   head: { label: ['head', 'heads'], aliases: ['heads', 'head'] },
   package: { label: ['package', 'packages'], aliases: ['packages', 'package', 'packets', 'packet', 'pkgs', 'pkg'] },
   jar: { label: ['jar', 'jars'], aliases: ['jars', 'jar'] },
+  scoop: { label: ['scoop', 'scoops'], aliases: ['scoops', 'scoop'] },
+  serving: { label: ['serving', 'servings'], aliases: ['servings', 'serving'] },
 };
 
 /** Units offered in the "add ingredient" form. */

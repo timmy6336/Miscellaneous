@@ -64,6 +64,7 @@ test('single ingredient lines', () => {
   assert.deepEqual(ing('2 T butter'), { qty: '2', unit: 'tbsp', name: 'butter', note: null, optional: false });
   assert.deepEqual(ing('1 t vanilla'), { qty: '1', unit: 'tsp', name: 'vanilla', note: null, optional: false });
   assert.deepEqual(ing('fresh cilantro (optional)'), { qty: null, unit: null, name: 'fresh cilantro', note: null, optional: true });
+  assert.deepEqual(ing('2 scoops vanilla protein powder'), { qty: '2', unit: 'scoop', name: 'vanilla protein powder', note: null, optional: false });
   assert.equal(ing('2 garlic cloves').unit, 'clove');
   assert.equal(ing('2 garlic cloves').name, 'garlic');
 });

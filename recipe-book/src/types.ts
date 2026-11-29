@@ -13,7 +13,14 @@ export type Ingredient = {
   optional: boolean;
   /** Sub-heading it sits under, e.g. "For the sauce". */
   group: string | null;
+  /**
+   * Nutrition typed in by the user for this ingredient as written. Any field
+   * set here replaces the automatic estimate; blank fields stay automatic.
+   */
+  manual?: ManualNutrition | null;
 };
+
+export type ManualNutrition = { kcal?: number; protein?: number; carbs?: number; fat?: number };
 
 export type Step = { id: string; text: string };
 

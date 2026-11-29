@@ -2,12 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Button, Chip, Field, IconButton, SectionTitle, Sheet, Stepper } from '../components/ui';
-import { estimateNutrition, formatCalories, formatGrams } from '../nutrition';
+import { estimateNutrition, formatCalories, formatGrams, parseManual, resolveNutrition } from '../nutrition';
 import { parseIngredient, parseIngredientList, parseRecipe, parseSteps } from '../parse';
 import { CategoryPicker } from '../components/Categories';
 import { applyParsed, suggestCategories } from '../recipes';
 import { Theme } from '../theme';
-import { Ingredient, newId, Recipe, Step } from '../types';
+import { Ingredient, ManualNutrition, newId, Recipe, Step } from '../types';
 import { COMMON_UNITS, formatQty, matchQty, unitLabel } from '../units';
 
 type PasteMode = 'recipe' | 'ingredients' | 'steps';
@@ -133,6 +133,7 @@ export function RecipeEditor({
                 {ing.optional && <Text style={{ color: t.accent, fontSize: 12 }}>  optional</Text>}
               </Text>
               {!!ing.note && <Text style={{ color: t.muted, fontSize: 13 }}>{ing.note}</Text>}
+              {!!ing.manual && <Text style={{ color: t.accent, fontSize: 12 }}>✎ your nutrition values</Text>}
             </Pressable>
             <IconButton t={t} icon="chevron-up" label="Move up" size={18} onPress={() => set({ ingredients: move(r.ingredients, i, -1) })} />
             <IconButton t={t} icon="chevron-down" label="Move down" size={18} onPress={() => set({ ingredients: move(r.ingredients, i, 1) })} />
@@ -216,10 +217,20 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
   const [name, setName] = useState(initial.name);
   const [note, setNote] = useState(initial.note ?? '');
   const [optional, setOptional] = useState(initial.optional);
+  const m0 = initial.manual ?? {};
+  const [manualOn, setManualOn] = useState(MANUAL_FIELDS.some((f) => m0[f.key] !== undefined));
+  const [manual, setManual] = useState<Record<keyof ManualNutrition, string>>({
+    kcal: m0.kcal?.toString() ?? '',
+    protein: m0.protein?.toString() ?? '',
+    carbs: m0.carbs?.toString() ?? '',
+    fat: m0.fat?.toString() ?? '',
+  });
 
   const qty = amount.trim() ? matchQty(amount.trim())?.qty ?? null : null;
-  const draft: Ingredient = { ...initial, qty, unit, name: name.trim(), note: note.trim() || null, optional };
+  const manualValues: ManualNutrition | null = manualOn ? parseManual(manual) : null;
+  const draft: Ingredient = { ...initial, qty, unit, name: name.trim(), note: note.trim() || null, optional, manual: manualValues };
   const nut = estimateNutrition(draft);
+  const used = resolveNutrition(draft);
   const units = unit && !COMMON_UNITS.includes(unit) ? [...COMMON_UNITS, unit] : COMMON_UNITS;
 
   // Typing a whole line ("2 Tbsp honey, warmed") fills in the fields.
@@ -257,20 +268,65 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
         <Text style={{ color: t.text, flex: 1 }}>Optional ingredient</Text>
         <Switch value={optional} onValueChange={setOptional} trackColor={{ true: t.accent }} />
       </View>
-      <View style={[styles.row, { marginBottom: 12 }]}>
-        <Ionicons name="flame-outline" size={16} color={t.muted} />
+      <Text style={[styles.label, { color: t.muted, marginTop: 6 }]}>NUTRITION</Text>
+      <View style={[styles.row, { marginBottom: 4 }]}>
+        <Ionicons name="flash-outline" size={16} color={t.muted} />
         <Text style={{ color: t.muted, flex: 1 }}>
           {nut
-            ? `≈ ${formatCalories(nut.kcal)} kcal · protein ${formatGrams(nut.protein)} g · carbs ${formatGrams(nut.carbs)} g · fat ${formatGrams(nut.fat)} g`
-            : name
-              ? 'No nutrition estimate for this one'
-              : 'Calories and macros will be estimated'}
+            ? `Auto: ≈ ${formatCalories(nut.kcal)} kcal · P ${formatGrams(nut.protein)} · C ${formatGrams(nut.carbs)} · F ${formatGrams(nut.fat)} g`
+            : !name
+              ? 'Calories and macros are estimated automatically'
+              : !qty
+                ? 'Auto: needs an amount'
+                : 'Auto: not recognised; enter values below to count it'}
         </Text>
       </View>
+      <View style={styles.row}>
+        <Text style={{ color: t.text, flex: 1 }}>Enter my own values</Text>
+        <Switch value={manualOn} onValueChange={setManualOn} trackColor={{ true: t.accent }} />
+      </View>
+      {manualOn && (
+        <>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {MANUAL_FIELDS.map((f) => (
+              <View key={f.key} style={{ flex: 1 }}>
+                <Field
+                  t={t}
+                  label={f.label}
+                  value={manual[f.key]}
+                  onChangeText={(v) => setManual((m) => ({ ...m, [f.key]: v }))}
+                  placeholder={nut ? (f.key === 'kcal' ? formatCalories(nut.kcal) : formatGrams(nut[f.key])) : '–'}
+                  keyboardType="decimal-pad"
+                  accessibilityLabel={`${f.label} (manual)`}
+                />
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: t.muted, fontSize: 12, marginTop: -4, marginBottom: 8 }}>
+            For the amount above. Leave a box empty to keep the automatic value{nut ? '' : ' (0 if unknown)'}; empty calories are worked out from the macros.
+          </Text>
+        </>
+      )}
+      {manualOn && used && (
+        <View style={[styles.row, { marginBottom: 12 }]}>
+          <Ionicons name="create-outline" size={16} color={t.accent} />
+          <Text style={{ color: t.text, flex: 1 }}>
+            Using: {formatCalories(used.n.kcal)} kcal · P {formatGrams(used.n.protein)} · C {formatGrams(used.n.carbs)} · F {formatGrams(used.n.fat)} g
+          </Text>
+        </View>
+      )}
+      <View style={{ height: 8 }} />
       <Button t={t} label="Save ingredient" disabled={!name.trim()} onPress={() => onSave(draft)} />
     </View>
   );
 }
+
+const MANUAL_FIELDS = [
+  { key: 'kcal', label: 'kcal' },
+  { key: 'protein', label: 'Protein g' },
+  { key: 'carbs', label: 'Carbs g' },
+  { key: 'fat', label: 'Fat g' },
+] as const;
 
 function StepSheet({ t, step, onClose, onSave }: { t: Theme; step: Step | null; onClose: () => void; onSave: (s: Step) => void }) {
   return (

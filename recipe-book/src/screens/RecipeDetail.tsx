@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, DatePickerSheet, IconButton, SectionTitle, Stepper } from '../components/ui';
 import { relative, shortDate } from '../dates';
 import { NutritionCard } from '../components/NutritionCard';
-import { estimateCalories, formatCalories } from '../nutrition';
+import { formatCalories, resolveNutrition } from '../nutrition';
 import { lastMade, markMade, nextPlanned, plan, unmarkMade, unplan } from '../recipes';
 import { Theme } from '../theme';
 import { Ingredient, Recipe } from '../types';
@@ -119,7 +119,7 @@ export function RecipeDetail({
             {g.name && <Text style={[styles.group, { color: t.text }]}>{g.name}</Text>}
             {g.items.map((ing) => {
               const done = ticked.has(ing.id);
-              const kcal = estimateCalories(ing);
+              const nut = resolveNutrition(ing);
               const amount = [formatQty(ing.qty, scale), unitLabel(ing.unit, (ing.qty?.max ?? 1) * scale)].filter(Boolean).join(' ');
               return (
                 <Pressable key={ing.id} onPress={() => toggle(ing.id)} style={styles.ingRow} accessibilityRole="checkbox" accessibilityState={{ checked: done }}>
@@ -132,7 +132,12 @@ export function RecipeDetail({
                     </Text>
                     {!!ing.note && <Text style={{ color: t.muted, fontSize: 13 }}>{ing.note}</Text>}
                   </View>
-                  {kcal && <Text style={{ color: t.faint, fontSize: 12 }}>{formatCalories(kcal, scale)} kcal</Text>}
+                  {nut && (
+                    <Text style={{ color: nut.source === 'auto' ? t.faint : t.accent, fontSize: 12 }}>
+                      {nut.source === 'auto' ? '' : '✎ '}
+                      {formatCalories(nut.n.kcal, scale)} kcal
+                    </Text>
+                  )}
                 </Pressable>
               );
             })}

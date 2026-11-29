@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { estimateNutrition, formatCalories, formatGrams, macroSplit, Nutrition, recipeNutrition, scaleNutrition } from '../nutrition';
+import { formatCalories, formatGrams, macroSplit, Nutrition, recipeNutrition, resolveNutrition, scaleNutrition } from '../nutrition';
 import { Theme } from '../theme';
 import { Ingredient } from '../types';
 import { Chip } from './ui';
@@ -82,7 +82,14 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
           {mode === 'serving' ? ' per serving' : ''} (not included).
         </Text>
       )}
-      {n.unknown.length > 0 && <Text style={[styles.foot, { color: t.faint }]}>Not counted (unknown): {n.unknown.join(', ')}</Text>}
+      {n.manual > 0 && (
+        <Text style={[styles.foot, { color: t.muted }]}>
+          ✎ Includes your own values for {n.manual} ingredient{n.manual === 1 ? '' : 's'}.
+        </Text>
+      )}
+      {n.unknown.length > 0 && (
+        <Text style={[styles.foot, { color: t.faint }]}>Not counted (unknown): {n.unknown.join(', ')}. Edit an ingredient to enter its values.</Text>
+      )}
 
       <Pressable onPress={() => setDetails((d) => !d)} style={styles.toggle} accessibilityRole="button" accessibilityState={{ expanded: details }}>
         <Text style={{ color: t.accent, fontWeight: '600' }}>{details ? 'Hide' : 'Show'} per ingredient</Text>
@@ -100,21 +107,26 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
             ))}
           </View>
           {ingredients.map((ing) => {
-            const e = estimateNutrition(ing);
+            const r = resolveNutrition(ing);
             // Middle of each range keeps the table on one line per ingredient.
-            const s = e && midpoint(scaleNutrition(e, scale));
+            const s = r && midpoint(scaleNutrition(r.n, scale));
+            const m = ing.manual ?? {};
+            // Values typed in by the user are highlighted.
+            const color = (manual: boolean) => (manual ? t.accent : t.text);
+            const kcalManual = m.kcal !== undefined || (r?.source !== 'auto' && m.kcal === undefined && ['protein', 'carbs', 'fat'].some((k) => k in m));
             return (
               <View key={ing.id} style={[styles.tr, { borderColor: t.border }]}>
                 <Text style={[styles.tdName, { color: ing.optional ? t.muted : t.text }]} numberOfLines={2}>
+                  {r && r.source !== 'auto' ? '✎ ' : ''}
                   {ing.name}
                   {ing.optional ? ' (opt.)' : ''}
                 </Text>
                 {s ? (
                   <>
-                    <Text style={[styles.td, { color: t.text }]}>{formatCalories(s.kcal)}</Text>
-                    <Text style={[styles.td, { color: t.text }]}>{formatGrams(s.protein)}</Text>
-                    <Text style={[styles.td, { color: t.text }]}>{formatGrams(s.carbs)}</Text>
-                    <Text style={[styles.td, { color: t.text }]}>{formatGrams(s.fat)}</Text>
+                    <Text style={[styles.td, { color: color(kcalManual) }]}>{formatCalories(s.kcal)}</Text>
+                    <Text style={[styles.td, { color: color(m.protein !== undefined) }]}>{formatGrams(s.protein)}</Text>
+                    <Text style={[styles.td, { color: color(m.carbs !== undefined) }]}>{formatGrams(s.carbs)}</Text>
+                    <Text style={[styles.td, { color: color(m.fat !== undefined) }]}>{formatGrams(s.fat)}</Text>
                   </>
                 ) : (
                   <Text style={[styles.td, { color: t.faint, flex: 4, textAlign: 'right' }]}>{ing.qty ? 'unknown' : 'no amount'}</Text>
@@ -123,7 +135,8 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
             );
           })}
           <Text style={[styles.foot, { color: t.faint }]}>
-            Grams of protein (P), carbs (C) and fat (F); where an amount is a range, the middle is shown. Estimates from typical values.
+            Grams of protein (P), carbs (C) and fat (F); where an amount is a range, the middle is shown. Estimates from typical values; ✎ and
+            highlighted numbers are ones you entered.
           </Text>
         </View>
       )}

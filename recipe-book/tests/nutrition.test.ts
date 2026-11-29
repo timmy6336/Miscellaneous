@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { estimateCalories, estimateNutrition, findFood, formatCalories, formatGrams, macroSplit, missingMacros, recipeCalories, recipeNutrition } from '../src/nutrition';
+import { estimateCalories, estimateNutrition, findFood, formatCalories, formatGrams, macroSplit, missingMacros, parseManual, recipeCalories, recipeNutrition, resolveNutrition } from '../src/nutrition';
 import { parseIngredient, parseRecipe } from '../src/parse';
 
 const kcal = (line: string) => {
@@ -75,4 +75,49 @@ test('recipe macros for the gochujang example', () => {
   const mid = (e: { min: number; max: number }) => (e.min + e.max) / 2;
   const fromMacros = 4 * mid(n.total.protein) + 4 * mid(n.total.carbs) + 9 * mid(n.total.fat);
   assert.ok(Math.abs(fromMacros - mid(n.total.kcal)) / mid(n.total.kcal) < 0.1);
+});
+
+test('manual values override the estimate, field by field', () => {
+  const honey = parseIngredient('2 Tbsp honey')!;
+  const auto = resolveNutrition(honey)!;
+  assert.equal(auto.source, 'auto');
+  assert.equal(formatCalories(auto.n.kcal), '130');
+
+  // All four given: exactly what was typed.
+  const all = resolveNutrition({ ...honey, manual: { kcal: 120, protein: 0, carbs: 32, fat: 0 } })!;
+  assert.equal(all.source, 'manual');
+  assert.deepEqual([all.n.kcal, all.n.carbs], [{ min: 120, max: 120 }, { min: 32, max: 32 }]);
+
+  // Only calories given: macros stay automatic.
+  const kcalOnly = resolveNutrition({ ...honey, manual: { kcal: 100 } })!;
+  assert.equal(kcalOnly.source, 'mixed');
+  assert.equal(formatCalories(kcalOnly.n.kcal), '100');
+  assert.equal(formatGrams(kcalOnly.n.carbs), '34');
+
+  // Only a macro given: calories are worked out from the macros (4/4/9).
+  const proteinOnly = resolveNutrition({ ...parseIngredient('1 cup greek yogurt')!, manual: { protein: 23 } })!;
+  const p = proteinOnly.n;
+  assert.equal(p.protein.min, 23);
+  assert.ok(Math.abs(p.kcal.min - (4 * p.protein.min + 4 * p.carbs.min + 9 * p.fat.min)) < 1e-9);
+});
+
+test('manual values count ingredients the table does not know', () => {
+  const mystery = parseIngredient('2 scoops protein powder')!;
+  assert.equal(resolveNutrition(mystery), null);
+  const filled = resolveNutrition({ ...mystery, manual: { protein: 48, carbs: 6, fat: 3 } })!;
+  assert.equal(filled.source, 'manual');
+  assert.equal(filled.n.kcal.min, 4 * 48 + 4 * 6 + 9 * 3); // 243
+
+  const recipe = recipeNutrition([{ ...mystery, manual: { kcal: 240, protein: 48, carbs: 6, fat: 3 } }, parseIngredient('1 banana')!], 2);
+  assert.deepEqual(recipe.unknown, []);
+  assert.equal(recipe.manual, 1);
+  assert.equal(recipe.counted, 2);
+  assert.equal(formatCalories(recipe.total.kcal), '345'); // 240 + ~105 for a banana
+  assert.equal(formatGrams(recipe.perServing.protein), '25');
+});
+
+test('parsing the manual boxes', () => {
+  assert.deepEqual(parseManual({ kcal: '120', protein: '', carbs: '32,5', fat: 'abc' }), { kcal: 120, carbs: 32.5 });
+  assert.equal(parseManual({ kcal: ' ', protein: '', carbs: '', fat: '' }), null);
+  assert.deepEqual(parseManual({ kcal: '-5', protein: '0' }), { protein: 0 });
 });
