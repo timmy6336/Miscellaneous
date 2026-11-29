@@ -1,0 +1,75 @@
+# Builds a standalone Android APK for recipe-book/ (JS bundled in, no dev
+# server needed) and publishes it as a GitHub Release you can download on your phone.
+name: Recipe Book APK
+
+on:
+  push:
+    paths:
+      - 'recipe-book/**'
+      - '.github/workflows/recipe-book-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recipe-book-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: recipe-book
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: recipe-book/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test and typecheck
+        run: |
+          npm test
+          npx tsc --noEmit
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: recipe-book/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk ../recipe-book.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recipe-book-apk
+          path: recipe-book.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: recipe-book-build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Recipe Book (build ${{ github.run_number }})
+          body: |
+            Standalone Android APK built from `${{ github.ref_name }}` @ ${{ github.sha }}.
+            On your phone: download **recipe-book.apk** below, open it, and allow installing from this source.
+          files: recipe-book.apk
+          make_latest: true

@@ -1,0 +1,138 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Chip } from '../components/ui';
+import { relative, shortDate } from '../dates';
+import { formatCalories, recipeCalories } from '../nutrition';
+import { lastMade, nextPlanned, SortMode, sortRecipes } from '../recipes';
+import { Theme } from '../theme';
+import { Recipe } from '../types';
+
+export function RecipeList({
+  t,
+  recipes,
+  today,
+  onOpen,
+  onNew,
+}: {
+  t: Theme;
+  recipes: Recipe[];
+  today: string;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortMode>('recent');
+  const shown = useMemo(() => sortRecipes(recipes, sort, query), [recipes, sort, query]);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={styles.top}>
+        <Text style={[styles.h1, { color: t.text }]}>Recipes</Text>
+        <View style={[styles.search, { backgroundColor: t.inputBg }]}>
+          <Ionicons name="search" size={18} color={t.faint} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search recipes or ingredients"
+            placeholderTextColor={t.faint}
+            style={[styles.searchInput, { color: t.text }]}
+            accessibilityLabel="Search recipes"
+          />
+        </View>
+        <View style={styles.chips}>
+          <Chip t={t} label="Recent" on={sort === 'recent'} onPress={() => setSort('recent')} />
+          <Chip t={t} label="Last made" on={sort === 'lastMade'} onPress={() => setSort('lastMade')} />
+          <Chip t={t} label="A–Z" on={sort === 'name'} onPress={() => setSort('name')} />
+        </View>
+      </View>
+
+      <FlatList
+        data={shown}
+        keyExtractor={(r) => r.id}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 110 }}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons name="restaurant-outline" size={34} color={t.faint} />
+            <Text style={[styles.emptyTitle, { color: t.text }]}>{recipes.length ? 'No matches' : 'No recipes yet'}</Text>
+            {!recipes.length && (
+              <Text style={[styles.emptyText, { color: t.muted }]}>Tap + to add one. You can paste a whole recipe and it'll be split into ingredients and steps.</Text>
+            )}
+          </View>
+        }
+        renderItem={({ item: r }) => {
+          const last = lastMade(r);
+          const next = nextPlanned(r, today);
+          const cal = recipeCalories(r.ingredients, r.servings);
+          return (
+            <Pressable
+              onPress={() => onOpen(r.id)}
+              style={({ pressed }) => [styles.card, { backgroundColor: t.card, borderColor: t.border, opacity: pressed ? 0.8 : 1 }]}
+              accessibilityRole="button"
+              accessibilityLabel={r.name}
+            >
+              <Text style={[styles.name, { color: t.text }]} numberOfLines={2}>
+                {r.name || 'Untitled recipe'}
+              </Text>
+              {!!r.description && (
+                <Text style={[styles.desc, { color: t.muted }]} numberOfLines={1}>
+                  {r.description}
+                </Text>
+              )}
+              <View style={styles.meta}>
+                <Tag t={t} icon="checkmark-circle" color={last ? t.made : t.faint} text={last ? `Made ${relative(last, today)}${r.made.length > 1 ? ` · ${r.made.length}×` : ''}` : 'Never made'} />
+                {next && <Tag t={t} icon="calendar" color={t.planned} text={`Planned ${shortDate(next, today)}`} />}
+                {cal.counted > 0 && <Tag t={t} icon="flame-outline" color={t.muted} text={`${formatCalories(cal.perServing)} kcal/serving`} />}
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+
+      <Pressable onPress={onNew} style={[styles.fab, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="New recipe">
+        <Ionicons name="add" size={30} color="#fff" />
+      </Pressable>
+    </View>
+  );
+}
+
+function Tag({ t, icon, color, text }: { t: Theme; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }) {
+  return (
+    <View style={styles.tag}>
+      <Ionicons name={icon} size={14} color={color} />
+      <Text style={[styles.tagText, { color: t.muted }]}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { paddingHorizontal: 16, paddingTop: 8 },
+  h1: { fontSize: 28, fontWeight: '800', marginBottom: 12 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12 },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 16 },
+  chips: { flexDirection: 'row', gap: 8, marginVertical: 12 },
+  card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 14, marginBottom: 10 },
+  name: { fontSize: 17, fontWeight: '700' },
+  desc: { fontSize: 14, marginTop: 3 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginTop: 10 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tagText: { fontSize: 13 },
+  empty: { alignItems: 'center', paddingTop: 60, gap: 8, paddingHorizontal: 24 },
+  emptyTitle: { fontSize: 17, fontWeight: '600' },
+  emptyText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+});
