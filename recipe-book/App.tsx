@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateKey } from './src/dates';
-import { emptyRecipe } from './src/recipes';
+import { ManageCategoriesSheet } from './src/components/Categories';
+import { addCategory, categoryCounts, emptyRecipe, normalizeCategory, removeCategory } from './src/recipes';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { RecipeDetail } from './src/screens/RecipeDetail';
 import { RecipeEditor } from './src/screens/RecipeEditor';
 import { RecipeList } from './src/screens/RecipeList';
-import { loadRecipes, saveRecipes } from './src/storage';
+import { loadCategories, loadRecipes, saveCategories, saveRecipes } from './src/storage';
 import { Theme, useTheme } from './src/theme';
 import { Recipe } from './src/types';
 
@@ -32,14 +33,38 @@ function Main() {
   const [stack, setStack] = useState<Route[]>([]);
   const [today, setToday] = useState(() => dateKey(new Date()));
   const recipesRef = useRef(recipes);
+  const [categories, setCategoriesState] = useState<string[]>([]);
+  const categoriesRef = useRef(categories);
+  const [managing, setManaging] = useState(false);
 
   useEffect(() => {
-    loadRecipes().then((r) => {
+    Promise.all([loadRecipes(), loadCategories()]).then(([r, c]) => {
       recipesRef.current = r;
+      categoriesRef.current = c;
       setRecipesState(r);
+      setCategoriesState(c);
       setReady(true);
     });
   }, []);
+
+  const setCategories = useCallback((next: string[]) => {
+    categoriesRef.current = next;
+    setCategoriesState(next);
+    saveCategories(next);
+  }, []);
+
+  /** Adds a category (if new) and returns its name as stored. */
+  const createCategory = useCallback(
+    (name: string): string | null => {
+      const n = normalizeCategory(name);
+      if (!n) return null;
+      const existing = categoriesRef.current.find((c) => c.toLowerCase() === n.toLowerCase());
+      if (existing) return existing;
+      setCategories(addCategory(categoriesRef.current, n));
+      return n;
+    },
+    [setCategories],
+  );
 
   // Keep "today" right if the app stays open past midnight.
   useEffect(() => {
@@ -102,6 +127,8 @@ function Main() {
         t={t}
         initial={top.recipe}
         isNew={top.isNew}
+        categories={categories}
+        onCreateCategory={createCategory}
         onCancel={pop}
         onSave={(r) => {
           upsert(r);
@@ -137,6 +164,8 @@ function Main() {
         today={today}
         onOpen={(id) => push({ name: 'detail', id })}
         onNew={() => push({ name: 'edit', recipe: emptyRecipe(), isNew: true })}
+        categories={categories}
+        onManageCategories={() => setManaging(true)}
       />
     );
   }
@@ -146,6 +175,19 @@ function Main() {
       <StatusBar style="auto" />
       <View style={styles.flex}>{screen}</View>
       {!top && <TabBar t={t} tab={tab} onTab={setTab} />}
+      <ManageCategoriesSheet
+        t={t}
+        visible={managing}
+        categories={categories}
+        counts={categoryCounts(recipes)}
+        onClose={() => setManaging(false)}
+        onAdd={createCategory}
+        onDelete={(name) => {
+          const out = removeCategory(categoriesRef.current, recipesRef.current, name);
+          setCategories(out.list);
+          setRecipes(out.recipes);
+        }}
+      />
     </SafeAreaView>
   );
 }

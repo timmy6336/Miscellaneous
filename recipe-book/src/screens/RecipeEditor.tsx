@@ -4,7 +4,8 @@ import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, Te
 import { Button, Chip, Field, IconButton, SectionTitle, Sheet, Stepper } from '../components/ui';
 import { estimateNutrition, formatCalories, formatGrams } from '../nutrition';
 import { parseIngredient, parseIngredientList, parseRecipe, parseSteps } from '../parse';
-import { applyParsed } from '../recipes';
+import { CategoryPicker } from '../components/Categories';
+import { applyParsed, suggestCategories } from '../recipes';
 import { Theme } from '../theme';
 import { Ingredient, newId, Recipe, Step } from '../types';
 import { COMMON_UNITS, formatQty, matchQty, unitLabel } from '../units';
@@ -15,12 +16,16 @@ export function RecipeEditor({
   t,
   initial,
   isNew,
+  categories,
+  onCreateCategory,
   onCancel,
   onSave,
 }: {
   t: Theme;
   initial: Recipe;
   isNew: boolean;
+  categories: string[];
+  onCreateCategory: (name: string) => string | null;
   onCancel: () => void;
   onSave: (r: Recipe) => void;
 }) {
@@ -61,7 +66,12 @@ export function RecipeEditor({
     else if (mode === 'steps') set({ steps: [...r.steps, ...parseSteps(text)] });
     else {
       const parsed = parseRecipe(text);
-      const apply = () => setR((x) => applyParsed(x, parsed));
+      // Pre-select categories the name suggests ("…Marinade" -> Marinade) if none are set yet.
+      const apply = () =>
+        setR((x) => {
+          const next = applyParsed(x, parsed);
+          return x.categories.length ? next : { ...next, categories: suggestCategories(next.name, categories) };
+        });
       if (r.ingredients.length || r.steps.length) {
         Alert.alert('Replace this recipe?', 'The pasted recipe will replace the current name, ingredients and steps.', [
           { text: 'Cancel', style: 'cancel' },
@@ -108,6 +118,9 @@ export function RecipeEditor({
           <Text style={[styles.label, { color: t.muted }]}>SERVINGS</Text>
           <Stepper t={t} value={r.servings} onChange={(servings) => set({ servings })} />
         </View>
+
+        <Text style={[styles.label, { color: t.muted, marginTop: 8 }]}>CATEGORIES</Text>
+        <CategoryPicker t={t} categories={categories} selected={r.categories} onChange={(c) => set({ categories: c })} onCreate={onCreateCategory} />
 
         <SectionTitle t={t}>Ingredients ({r.ingredients.length})</SectionTitle>
         {r.ingredients.map((ing, i) => (

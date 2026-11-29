@@ -28,6 +28,8 @@ export type Recipe = {
   ingredients: Ingredient[];
   steps: Step[];
   notes: string;
+  /** Category names, e.g. ["Dinner", "Marinade"]. */
+  categories: string[];
   /** Days it was made, "YYYY-MM-DD", newest first. */
   made: string[];
   /** Days it's planned for, "YYYY-MM-DD", soonest first. */

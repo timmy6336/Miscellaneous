@@ -13,6 +13,7 @@ export function emptyRecipe(now = Date.now()): Recipe {
     ingredients: [],
     steps: [],
     notes: '',
+    categories: [],
     made: [],
     planned: [],
     createdAt: now,
@@ -70,15 +71,74 @@ export function calendarMarks(recipes: Recipe[]): Record<string, { made: number;
 
 export type SortMode = 'recent' | 'name' | 'lastMade';
 
-export function sortRecipes(recipes: Recipe[], mode: SortMode, query: string): Recipe[] {
+/**
+ * @param category only recipes in this category; null = all.
+ */
+export function sortRecipes(recipes: Recipe[], mode: SortMode, query: string, category: string | null = null): Recipe[] {
   const q = query.trim().toLowerCase();
-  const filtered = q
-    ? recipes.filter((r) => r.name.toLowerCase().includes(q) || r.ingredients.some((i) => i.name.toLowerCase().includes(q)))
-    : recipes;
+  const filtered = recipes.filter(
+    (r) =>
+      (!category || r.categories.includes(category)) &&
+      (!q || r.name.toLowerCase().includes(q) || r.ingredients.some((i) => i.name.toLowerCase().includes(q)) || r.categories.some((c) => c.toLowerCase().includes(q))),
+  );
   const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name);
   return [...filtered].sort((a, b) => {
     if (mode === 'name') return byName(a, b);
     if (mode === 'lastMade') return (lastMade(b) ?? '').localeCompare(lastMade(a) ?? '') || byName(a, b);
     return b.updatedAt - a.updatedAt;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+
+export const DEFAULT_CATEGORIES = ['Breakfast', 'Lunch', 'Dinner', 'Soup', 'Salad', 'Marinade', 'Sauce', 'Side', 'Snack', 'Dessert', 'Baking', 'Drink'];
+
+/** Extra words that point to a default category when they're in a recipe's name. */
+const CATEGORY_HINTS: Record<string, string[]> = {
+  Breakfast: ['pancake', 'waffle', 'omelet', 'omelette', 'oatmeal', 'porridge', 'granola', 'french toast', 'frittata', 'scramble', 'hash brown'],
+  Soup: ['stew', 'chowder', 'bisque', 'broth', 'ramen', 'pho', 'gumbo'],
+  Salad: ['slaw', 'coleslaw'],
+  Marinade: ['marinated', 'brine', 'dry rub', 'rub'],
+  Sauce: ['dressing', 'dip', 'gravy', 'salsa', 'pesto', 'aioli', 'vinaigrette', 'glaze'],
+  Side: ['roasted vegetables', 'mashed potatoes', 'fries', 'pilaf'],
+  Snack: ['energy balls', 'trail mix', 'popcorn', 'hummus'],
+  Dessert: ['cake', 'cookie', 'cookies', 'brownie', 'brownies', 'pie', 'tart', 'pudding', 'ice cream', 'cheesecake', 'crumble', 'cobbler'],
+  Baking: ['bread', 'muffin', 'muffins', 'scone', 'scones', 'biscuit', 'biscuits', 'loaf', 'rolls', 'focaccia'],
+  Drink: ['smoothie', 'shake', 'cocktail', 'lemonade', 'latte', 'tea', 'juice'],
+};
+
+const hasWord = (text: string, word: string) => new RegExp(String.raw`\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\b`, 'i').test(text);
+
+/** Categories (from the user's list) that a recipe's name suggests. */
+export function suggestCategories(name: string, categories: string[]): string[] {
+  return categories.filter((c) => hasWord(name, c) || (CATEGORY_HINTS[c] ?? []).some((w) => hasWord(name, w)));
+}
+
+/** Cleans up a typed category name: trimmed, single spaces, capitalised. Null if empty. */
+export function normalizeCategory(name: string): string | null {
+  const n = name.replace(/\s+/g, ' ').trim();
+  return n ? n[0].toUpperCase() + n.slice(1) : null;
+}
+
+/** Adds a category to the list unless it's already there (ignoring case). */
+export function addCategory(list: string[], name: string): string[] {
+  const n = normalizeCategory(name);
+  if (!n || list.some((c) => c.toLowerCase() === n.toLowerCase())) return list;
+  return [...list, n];
+}
+
+/** Removes a category from the list and from every recipe. */
+export function removeCategory(list: string[], recipes: Recipe[], name: string): { list: string[]; recipes: Recipe[] } {
+  return {
+    list: list.filter((c) => c !== name),
+    recipes: recipes.map((r) => (r.categories.includes(name) ? { ...r, categories: r.categories.filter((c) => c !== name) } : r)),
+  };
+}
+
+/** How many recipes are in each category. */
+export function categoryCounts(recipes: Recipe[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const r of recipes) for (const c of r.categories) counts[c] = (counts[c] ?? 0) + 1;
+  return counts;
 }

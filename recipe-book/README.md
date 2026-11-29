@@ -6,6 +6,7 @@ A phone app for keeping your recipes, tracking when you last made them and plann
 - **Two ways to add ingredients**: one at a time (amount, unit, ingredient, note, optional), or paste a list and each line becomes an ingredient. Steps work the same way.
 - **Paste a whole recipe**: the name, description, yield, ingredients, instructions and notes are split out for you (see the example below).
 - **Calories and macros**: each ingredient gets calories, protein, carbs and fat from a built-in table of ~150 common foods. The recipe shows a per-serving or whole-recipe breakdown (grams and share of calories, with a split bar) and an optional per-ingredient table. Optional ingredients are shown separately, and anything it doesn't recognise is listed as “not counted”.
+- **Categories**: tag a recipe with one or more categories and filter the list by them. Starts with Breakfast, Lunch, Dinner, Soup, Salad, Marinade, Sauce, Side, Snack, Dessert, Baking and Drink; add your own (in the editor or via **Edit** on the filter row) and delete any. Pasting a recipe pre-selects categories its name suggests (“…Marinade” → Marinade, “Pancakes” → Breakfast).
 - **Servings scaler**: change the servings on a recipe to scale every amount.
 - **Made it**: tap “I made this today” (or log another day) to track the last time and how often you've made it.
 - **Calendar**: a month view with a dot for every day you made something and every day you've planned. Plan a recipe for any future day, and see what's coming up.

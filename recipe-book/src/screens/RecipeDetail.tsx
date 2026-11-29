@@ -69,6 +69,15 @@ export function RecipeDetail({
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: insets.bottom + 110 }}>
         <Text style={[styles.title, { color: t.text }]}>{r.name || 'Untitled recipe'}</Text>
+        {r.categories.length > 0 && (
+          <View style={styles.cats}>
+            {r.categories.map((c) => (
+              <Text key={c} style={[styles.cat, { color: t.accent, backgroundColor: t.accentSoft }]}>
+                {c}
+              </Text>
+            ))}
+          </View>
+        )}
         {!!r.description && <Text style={[styles.desc, { color: t.muted }]}>{r.description}</Text>}
         {!!r.yieldNote && (
           <View style={[styles.pill, { backgroundColor: t.accentSoft }]}>
@@ -216,6 +225,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 6 },
   title: { fontSize: 26, fontWeight: '800', lineHeight: 32 },
   desc: { fontSize: 15, lineHeight: 21, marginTop: 6 },
+  cats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  cat: { fontSize: 13, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, marginTop: 10 },
   stats: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12, marginTop: 16 },
   group: { fontSize: 15, fontWeight: '700', marginTop: 10, marginBottom: 4 },

@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Chip } from '../components/ui';
 import { relative, shortDate } from '../dates';
 import { formatCalories, formatGrams, recipeNutrition } from '../nutrition';
-import { lastMade, nextPlanned, SortMode, sortRecipes } from '../recipes';
+import { categoryCounts, lastMade, nextPlanned, SortMode, sortRecipes } from '../recipes';
 import { Theme } from '../theme';
 import { Recipe } from '../types';
 
@@ -14,16 +14,24 @@ export function RecipeList({
   today,
   onOpen,
   onNew,
+  categories,
+  onManageCategories,
 }: {
   t: Theme;
   recipes: Recipe[];
   today: string;
   onOpen: (id: string) => void;
   onNew: () => void;
+  categories: string[];
+  onManageCategories: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>('recent');
-  const shown = useMemo(() => sortRecipes(recipes, sort, query), [recipes, sort, query]);
+  const [category, setCategory] = useState<string | null>(null);
+  // A deleted category can't stay selected.
+  const activeCategory = category && categories.includes(category) ? category : null;
+  const shown = useMemo(() => sortRecipes(recipes, sort, query, activeCategory), [recipes, sort, query, activeCategory]);
+  const counts = useMemo(() => categoryCounts(recipes), [recipes]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -40,7 +48,18 @@ export function RecipeList({
             accessibilityLabel="Search recipes"
           />
         </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow} keyboardShouldPersistTaps="handled">
+          <Chip t={t} label={`All ${recipes.length}`} on={!activeCategory} onPress={() => setCategory(null)} />
+          {categories.map((c) => (
+            <Chip key={c} t={t} label={counts[c] ? `${c} ${counts[c]}` : c} on={activeCategory === c} onPress={() => setCategory(activeCategory === c ? null : c)} />
+          ))}
+          <Pressable onPress={onManageCategories} style={[styles.manage, { borderColor: t.border }]} accessibilityRole="button" accessibilityLabel="Manage categories">
+            <Ionicons name="options-outline" size={16} color={t.accent} />
+            <Text style={{ color: t.accent, fontWeight: '600' }}>Edit</Text>
+          </Pressable>
+        </ScrollView>
         <View style={styles.chips}>
+          <Text style={{ color: t.muted, fontSize: 13, alignSelf: 'center' }}>Sort</Text>
           <Chip t={t} label="Recent" on={sort === 'recent'} onPress={() => setSort('recent')} />
           <Chip t={t} label="Last made" on={sort === 'lastMade'} onPress={() => setSort('lastMade')} />
           <Chip t={t} label="A–Z" on={sort === 'name'} onPress={() => setSort('name')} />
@@ -54,7 +73,9 @@ export function RecipeList({
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="restaurant-outline" size={34} color={t.faint} />
-            <Text style={[styles.emptyTitle, { color: t.text }]}>{recipes.length ? 'No matches' : 'No recipes yet'}</Text>
+            <Text style={[styles.emptyTitle, { color: t.text }]}>
+              {!recipes.length ? 'No recipes yet' : activeCategory && !query.trim() ? `No ${activeCategory.toLowerCase()} recipes yet` : 'No matches'}
+            </Text>
             {!recipes.length && (
               <Text style={[styles.emptyText, { color: t.muted }]}>Tap + to add one. You can paste a whole recipe and it'll be split into ingredients and steps.</Text>
             )}
@@ -78,6 +99,15 @@ export function RecipeList({
                 <Text style={[styles.desc, { color: t.muted }]} numberOfLines={1}>
                   {r.description}
                 </Text>
+              )}
+              {r.categories.length > 0 && (
+                <View style={styles.cats}>
+                  {r.categories.map((c) => (
+                    <Text key={c} style={[styles.cat, { color: t.accent, backgroundColor: t.accentSoft }]}>
+                      {c}
+                    </Text>
+                  ))}
+                </View>
               )}
               <View style={styles.meta}>
                 <Tag t={t} icon="checkmark-circle" color={last ? t.made : t.faint} text={last ? `Made ${relative(last, today)}${r.made.length > 1 ? ` · ${r.made.length}×` : ''}` : 'Never made'} />
@@ -117,7 +147,11 @@ const styles = StyleSheet.create({
   h1: { fontSize: 28, fontWeight: '800', marginBottom: 12 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12 },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 16 },
-  chips: { flexDirection: 'row', gap: 8, marginVertical: 12 },
+  catRow: { gap: 8, paddingTop: 12, paddingRight: 16 },
+  manage: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1 },
+  chips: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 12 },
+  cats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  cat: { fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
   card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 14, marginBottom: 10 },
   name: { fontSize: 17, fontWeight: '700' },
   desc: { fontSize: 14, marginTop: 3 },
