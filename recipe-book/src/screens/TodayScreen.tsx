@@ -3,7 +3,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { formatWeight } from '../body';
+import { dailyTips } from '../coach';
 import { LogSheet } from '../components/LogSheet';
+import { WeightSheet } from '../components/WeightSheet';
+import { TipCard } from './ProgressScreen';
 import { IconButton } from '../components/ui';
 import { Bar, Cover, Ring } from '../components/visual';
 import { addDays, fromKey, relative, shortDate } from '../dates';
@@ -15,9 +19,9 @@ import { Meal } from '../types';
 const r0 = (n: number) => Math.round(n);
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function TodayScreen({ onOpenRecipe, onSettings }: { onOpenRecipe: (id: string) => void; onSettings: () => void }) {
-  const { t, today, log, recipes, settings, removeLog } = useStore();
-  const goals = settings.goals;
+export function TodayScreen({ onOpenRecipe, onSettings, onProfile }: { onOpenRecipe: (id: string) => void; onSettings: () => void; onProfile: () => void }) {
+  const { t, today, log, recipes, removeLog, goals, profile, weights } = useStore();
+  const [weighing, setWeighing] = useState(false);
   const [date, setDate] = useState(today);
   const [logging, setLogging] = useState<{ meal: Meal; recipeId?: string } | null>(null);
   const totals = useMemo(() => dayTotals(log, date), [log, date]);
@@ -28,6 +32,8 @@ export function TodayScreen({ onOpenRecipe, onSettings }: { onOpenRecipe: (id: s
   const planned = recipes.filter((r) => r.planned.includes(date) || r.made.includes(date)).filter((r) => !entries.some((e) => e.recipeId === r.id));
   const left = goals.kcal - totals.kcal;
   const maxBar = Math.max(goals.kcal * 1.15, ...week.map((d) => d.totals.kcal));
+  const tips = date === today ? dailyTips({ totals, goals, profile, recipes, hour: new Date().getHours() }).slice(0, 2) : [];
+  const weighIn = weights.find((w) => w.date === date);
 
   const remove = (id: string, name: string) =>
     Alert.alert('Remove from log?', name, [
@@ -65,6 +71,28 @@ export function TodayScreen({ onOpenRecipe, onSettings }: { onOpenRecipe: (id: s
             </View>
           </View>
         </View>
+
+        {/* Weight + profile prompt */}
+        {profile ? (
+          <Pressable onPress={() => setWeighing(true)} style={[styles.weightRow, { backgroundColor: t.card }, shadow(t)]}>
+            <Text style={{ fontSize: 20 }}>⚖️</Text>
+            <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>{weighIn ? `Weighed ${formatWeight(weighIn.kg, profile.units)}` : date === today ? 'Log today’s weight' : 'Log weight for this day'}</Text>
+            <Ionicons name={weighIn ? 'create-outline' : 'add-circle'} size={22} color={t.accent} />
+          </Pressable>
+        ) : (
+          <Pressable onPress={onProfile} style={[styles.weightRow, { backgroundColor: t.accentSoft }]}>
+            <Text style={{ fontSize: 20 }}>🎯</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: t.text, fontWeight: '700' }}>Get goals made for you</Text>
+              <Text style={{ color: t.muted, fontSize: 12.5 }}>Set up your profile: lose, cut, maintain, recomp or bulk</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.accent} />
+          </Pressable>
+        )}
+
+        {tips.map((tip) => (
+          <TipCard key={tip.id} t={t} tip={tip} />
+        ))}
 
         {/* Planned / made today, one tap to log */}
         {planned.length > 0 && (
@@ -166,6 +194,7 @@ export function TodayScreen({ onOpenRecipe, onSettings }: { onOpenRecipe: (id: s
         <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Log food</Text>
       </Pressable>
 
+      <WeightSheet visible={weighing} onClose={() => setWeighing(false)} date={date} />
       <LogSheet
         visible={!!logging}
         onClose={() => setLogging(null)}
@@ -195,6 +224,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 8, paddingBottom: 14 },
   h1: { fontSize: 30, fontWeight: '800' },
   card: { borderRadius: 20, padding: 16 },
+  weightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, marginTop: 12 },
   section: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
   suggest: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, padding: 10, marginBottom: 8 },
   mealHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },

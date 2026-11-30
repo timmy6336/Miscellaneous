@@ -106,7 +106,7 @@ test('duplicate, favourites, rating sort and random pick', () => {
 
 test('backup round-trips and merges', async () => {
   const { makeBackup, readBackup, mergeBackup, DEFAULT_SETTINGS } = await import('../src/storage');
-  const data = { recipes: [{ ...gochujang, photo: 'file:///x.jpg' }], categories: ['Marinade'], settings: DEFAULT_SETTINGS, log: [], shopping: [] };
+  const data = { recipes: [{ ...gochujang, photo: 'file:///x.jpg' }], categories: ['Marinade'], settings: DEFAULT_SETTINGS, log: [], shopping: [], profile: null, weights: [], foods: [] };
   const back = readBackup(makeBackup(data));
   assert.equal(back.recipes[0].name, gochujang.name);
   assert.equal(back.recipes[0].photo, undefined);

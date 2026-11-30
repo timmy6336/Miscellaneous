@@ -9,6 +9,8 @@ import { categoryCounts, emptyRecipe, removeCategory } from './src/recipes';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { RecipeDetail } from './src/screens/RecipeDetail';
 import { RecipeEditor } from './src/screens/RecipeEditor';
+import { ProfileScreen } from './src/screens/ProfileScreen';
+import { ProgressScreen } from './src/screens/ProgressScreen';
 import { RecipeList } from './src/screens/RecipeList';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { ShoppingScreen } from './src/screens/ShoppingScreen';
@@ -19,8 +21,8 @@ import { Recipe } from './src/types';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-type Tab = 'recipes' | 'today' | 'plan' | 'shopping';
-type Route = { name: 'detail'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' };
+type Tab = 'recipes' | 'today' | 'progress' | 'plan' | 'shopping';
+type Route = { name: 'detail'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' } | { name: 'profile' };
 
 export default function App() {
   return (
@@ -86,9 +88,13 @@ function Main() {
     const recipe = recipes.find((r) => r.id === top.id);
     screen = recipe ? <RecipeDetail key={recipe.id} recipe={recipe} onBack={pop} onEdit={() => push({ name: 'edit', recipe, isNew: false })} onOpen={(id) => setStack((s) => [...s.slice(0, -1), { name: 'detail', id }])} /> : null;
   } else if (top?.name === 'settings') {
-    screen = <SettingsScreen onBack={pop} onManageCategories={() => setManaging(true)} />;
+    screen = <SettingsScreen onBack={pop} onManageCategories={() => setManaging(true)} onProfile={() => push({ name: 'profile' })} />;
+  } else if (top?.name === 'profile') {
+    screen = <ProfileScreen onBack={pop} />;
+  } else if (tab === 'progress') {
+    screen = <ProgressScreen onProfile={() => push({ name: 'profile' })} />;
   } else if (tab === 'today') {
-    screen = <TodayScreen onOpenRecipe={openRecipe} onSettings={() => push({ name: 'settings' })} />;
+    screen = <TodayScreen onOpenRecipe={openRecipe} onSettings={() => push({ name: 'settings' })} onProfile={() => push({ name: 'profile' })} />;
   } else if (tab === 'plan') {
     screen = <CalendarScreen t={t} recipes={recipes} today={today} onOpen={openRecipe} onChange={store.upsertRecipe} />;
   } else if (tab === 'shopping') {
@@ -127,9 +133,10 @@ function Main() {
   );
 }
 
-const TABS: { key: Tab; icon: 'book' | 'pie-chart' | 'calendar' | 'cart'; label: string }[] = [
+const TABS: { key: Tab; icon: 'book' | 'pie-chart' | 'trending-up' | 'calendar' | 'cart'; label: string }[] = [
   { key: 'recipes', icon: 'book', label: 'Recipes' },
   { key: 'today', icon: 'pie-chart', label: 'Today' },
+  { key: 'progress', icon: 'trending-up', label: 'Progress' },
   { key: 'plan', icon: 'calendar', label: 'Plan' },
   { key: 'shopping', icon: 'cart', label: 'Shopping' },
 ];
@@ -150,7 +157,7 @@ function TabBar({ t, tab, onTab, badge }: { t: Theme; tab: Tab; onTab: (t: Tab) 
                 </View>
               )}
             </View>
-            <Text style={{ color: on ? t.accent : t.muted, fontSize: 12, fontWeight: on ? '700' : '500' }}>{label}</Text>
+            <Text style={{ color: on ? t.accent : t.muted, fontSize: 11.5, fontWeight: on ? '700' : '500' }}>{label}</Text>
           </Pressable>
         );
       })}
@@ -162,7 +169,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   tabBar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
   tab: { flex: 1, alignItems: 'center', gap: 3 },
-  tabPill: { paddingHorizontal: 16, paddingVertical: 4, borderRadius: 14 },
+  tabPill: { paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14 },
   badge: { position: 'absolute', top: -4, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
 });

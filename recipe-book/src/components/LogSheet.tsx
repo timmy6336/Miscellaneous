@@ -2,14 +2,16 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { cleanBarcode, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
 import { frequentRecipes, ingredientEntry, MEALS, quickEntry, recipeEntry, recipeServingMacros } from '../log';
 import { useStore } from '../store';
 import { LogEntry, Meal, Recipe } from '../types';
+import { BarcodeScanner } from './BarcodeScanner';
 import { Button, Chip, Field, IconButton, Sheet } from './ui';
 import { Cover, Segmented } from './visual';
 
-type Mode = 'recipe' | 'food' | 'quick';
+type Mode = 'recipe' | 'food' | 'scan' | 'quick';
 
 export function LogSheet({
   visible,
@@ -36,7 +38,35 @@ export function LogSheet({
 const r1 = (n: number) => Math.round(n);
 
 function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initialMeal: Meal; fixedRecipe: Recipe | null; onDone: () => void }) {
-  const { t, recipes, log, today, addLog } = useStore();
+  const { t, recipes, log, today, addLog, foods, rememberFood } = useStore();
+  const [scanning, setScanning] = useState(false);
+  const [code, setCode] = useState('');
+  const [lookup, setLookup] = useState<{ state: 'idle' | 'loading' } | { state: 'error'; message: string } | { state: 'missing'; code: string }>({ state: 'idle' });
+  const [product, setProduct] = useState<Product | null>(null);
+  const [amountMode, setAmountMode] = useState<'serving' | 'grams'>('serving');
+  const [amount, setAmount] = useState('1');
+
+  const find = async (raw: string) => {
+    const c = cleanBarcode(raw);
+    setScanning(false);
+    const cached = foods.find((f) => f.barcode === c);
+    if (cached) return choose(cached);
+    setLookup({ state: 'loading' });
+    try {
+      const p = await lookupBarcode(c);
+      if (!p) return setLookup({ state: 'missing', code: c });
+      rememberFood(p);
+      choose(p);
+    } catch (e) {
+      setLookup({ state: 'error', message: e instanceof LookupError ? e.message : 'Something went wrong looking that up.' });
+    }
+  };
+  const choose = (p: Product) => {
+    setLookup({ state: 'idle' });
+    setProduct(p);
+    setAmountMode(p.servingG ? 'serving' : 'grams');
+    setAmount(p.servingG ? '1' : '100');
+  };
   const [meal, setMeal] = useState<Meal>(initialMeal);
   const [mode, setMode] = useState<Mode>('recipe');
   const [query, setQuery] = useState('');
@@ -75,6 +105,56 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
       ))}
     </View>
   );
+
+  if (product) {
+    const n = parseFloat(amount.replace(',', '.'));
+    const grams = Number.isFinite(n) && n > 0 ? (amountMode === 'serving' ? n * (product.servingG ?? 100) : n) : 0;
+    const m = macrosFor(product, grams);
+    const u = product.unit;
+    return (
+      <View>
+        <View style={styles.pickedRow}>
+          <View style={[styles.scanIcon, { backgroundColor: t.accentSoft }]}>
+            <Ionicons name="barcode-outline" size={26} color={t.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontSize: 17, fontWeight: '700' }} numberOfLines={2}>
+              {product.name}
+            </Text>
+            <Text style={{ color: t.muted, fontSize: 13 }}>
+              {[product.brand, `${r1(product.per100.kcal)} kcal per 100 ${u}`, product.servingLabel && `serving ${product.servingLabel}`].filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+          <IconButton t={t} icon="close" label="Choose another" onPress={() => setProduct(null)} />
+        </View>
+        {mealPicker}
+        <View style={[styles.servingsBox, { backgroundColor: t.inputBg }]}>
+          <TextInput
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
+            selectTextOnFocus
+            style={{ color: t.text, fontSize: 22, fontWeight: '800', minWidth: 70, paddingVertical: 6 }}
+            accessibilityLabel="Amount"
+          />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {product.servingG ? <Chip t={t} label={amount === '1' ? 'serving' : 'servings'} on={amountMode === 'serving'} onPress={() => (setAmountMode('serving'), setAmount('1'))} /> : null}
+            <Chip t={t} label={u} on={amountMode === 'grams'} onPress={() => (setAmountMode('grams'), setAmount(String(product.servingG ?? 100)))} />
+          </View>
+        </View>
+        {amountMode === 'serving' && product.servingG ? <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 8 }}>= {r1(grams)} {u}</Text> : null}
+        <MacroLine t={t} m={m} />
+        <Button
+          t={t}
+          icon="add-circle"
+          label={`Add to ${MEALS.find((x) => x.key === meal)!.label.toLowerCase()}`}
+          disabled={!grams}
+          onPress={() => save({ ...quickEntry(product.brand ? `${product.name} (${product.brand})` : product.name, m, meal, date), detail: `${r1(grams)} ${u}` })}
+          style={{ marginTop: 14 }}
+        />
+      </View>
+    );
+  }
 
   if (picked) {
     const per = recipeServingMacros(picked);
@@ -117,6 +197,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
         options={[
           { value: 'recipe', label: 'Recipe', icon: 'book-outline' },
           { value: 'food', label: 'Food', icon: 'nutrition-outline' },
+          { value: 'scan', label: 'Scan', icon: 'barcode-outline' },
           { value: 'quick', label: 'Quick', icon: 'flash-outline' },
         ]}
       />
@@ -157,6 +238,58 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
             !!food.trim() && <Text style={{ color: t.muted }}>Not sure what that is. Try an amount and a common food, or use Quick to type the numbers.</Text>
           )}
           <Button t={t} icon="add-circle" label="Add" disabled={!foodEntry} onPress={() => save(foodEntry)} style={{ marginTop: 14 }} />
+        </View>
+      )}
+      {mode === 'scan' && (
+        <View>
+          <Button t={t} icon="scan-outline" label="Scan a barcode" onPress={() => setScanning(true)} />
+          <View style={[styles.search, { backgroundColor: t.inputBg, marginTop: 10 }]}>
+            <Ionicons name="keypad-outline" size={18} color={t.faint} />
+            <TextInput
+              value={code}
+              onChangeText={setCode}
+              placeholder="…or type the barcode number"
+              placeholderTextColor={t.faint}
+              keyboardType="number-pad"
+              onSubmitEditing={() => code.trim() && find(code)}
+              style={{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 10 }}
+            />
+            {cleanBarcode(code).length >= 6 && <Button t={t} label="Look up" onPress={() => find(code)} style={{ paddingVertical: 6 }} />}
+          </View>
+          {lookup.state === 'loading' && (
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 12 }}>
+              <ActivityIndicator color={t.accent} />
+              <Text style={{ color: t.muted }}>Looking it up…</Text>
+            </View>
+          )}
+          {lookup.state === 'error' && <Text style={{ color: t.error, marginTop: 12 }}>{lookup.message}</Text>}
+          {lookup.state === 'missing' && (
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ color: t.text }}>Barcode {lookup.code} isn't in the Open Food Facts database yet.</Text>
+              <Button t={t} kind="ghost" icon="flash-outline" label="Enter it from the label instead" onPress={() => (setLookup({ state: 'idle' }), setMode('quick'))} />
+            </View>
+          )}
+          {foods.length > 0 && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>RECENTLY SCANNED</Text>
+              {foods.slice(0, 8).map((f) => (
+                <Pressable key={f.barcode} onPress={() => choose(f)} style={({ pressed }) => [styles.recipeRow, { opacity: pressed ? 0.6 : 1, borderColor: t.border }]}>
+                  <Ionicons name="barcode-outline" size={22} color={t.muted} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={1}>
+                      {f.name}
+                    </Text>
+                    <Text style={{ color: t.muted, fontSize: 12.5 }} numberOfLines={1}>
+                      {[f.brand, f.servingG ? `${r1(macrosFor(f, f.servingG).kcal)} kcal per serving` : `${r1(f.per100.kcal)} kcal per 100 ${f.unit}`].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={t.faint} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>Nutrition from Open Food Facts, a free database anyone can add to. Needs an internet connection.</Text>
+          <BarcodeScanner visible={scanning} onClose={() => setScanning(false)} onScanned={find} />
         </View>
       )}
       {mode === 'quick' && (
@@ -204,4 +337,5 @@ const styles = StyleSheet.create({
   servingsBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 12 },
   macroLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
+  scanIcon: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

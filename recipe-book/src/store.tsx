@@ -2,11 +2,13 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
+import { makePlan, Plan, Profile, WeightEntry } from './body';
 import { dateKey } from './dates';
+import { Product } from './foodfacts';
 import { addCategory, normalizeCategory } from './recipes';
-import { AppData, loadAll, saveCategories, saveLog, saveRecipes, saveSettings, saveShopping } from './storage';
+import { AppData, loadAll, saveCategories, saveFoods, saveLog, saveProfile, saveRecipes, saveSettings, saveShopping, saveWeights } from './storage';
 import { resolveTheme, Theme } from './theme';
-import { LogEntry, Recipe, Settings, ShoppingItem } from './types';
+import { LogEntry, Macros, Recipe, Settings, ShoppingItem } from './types';
 
 type Store = AppData & {
   t: Theme;
@@ -22,7 +24,17 @@ type Store = AppData & {
   addLog: (e: LogEntry) => void;
   removeLog: (id: string) => void;
   setShopping: (v: ShoppingItem[]) => void;
+  setProfile: (p: Profile | null) => void;
+  /** Records a weigh-in (replaces any for the same day). */
+  logWeight: (date: string, kg: number) => void;
+  removeWeight: (date: string) => void;
+  /** Remembers a scanned product (most recent first). */
+  rememberFood: (p: Product) => void;
   replaceAll: (d: AppData) => void;
+  /** The plan from the profile, if there is one. */
+  plan: Plan | null;
+  /** Daily goals in effect: from the plan when the profile sets them, else the user's own. */
+  goals: Macros;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -70,6 +82,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
     const setCategories = (v: string[]) => set('categories', v, saveCategories);
     const setLog = (v: LogEntry[]) => set('log', v, saveLog);
     const setShopping = (v: ShoppingItem[]) => set('shopping', v, saveShopping);
+    const setWeights = (v: WeightEntry[]) => set('weights', [...v].sort((a, b) => a.date.localeCompare(b.date)), saveWeights);
     return {
       setRecipes,
       upsertRecipe: (r: Recipe) => {
@@ -91,18 +104,30 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       addLog: (e: LogEntry) => setLog([...cur().log, e]),
       removeLog: (id: string) => setLog(cur().log.filter((e) => e.id !== id)),
       setShopping,
+      setProfile: (p: Profile | null) => set('profile', p, saveProfile),
+      logWeight: (date: string, kg: number) => setWeights([...cur().weights.filter((w) => w.date !== date), { date, kg }]),
+      removeWeight: (date: string) => setWeights(cur().weights.filter((w) => w.date !== date)),
+      rememberFood: (p: Product) => set('foods', [p, ...cur().foods.filter((f) => f.barcode !== p.barcode)].slice(0, 60), saveFoods),
       replaceAll: (d: AppData) => {
         setRecipes(d.recipes);
         setCategories(d.categories);
         set('settings', d.settings, saveSettings);
         setLog(d.log);
         setShopping(d.shopping);
+        set('profile', d.profile, saveProfile);
+        setWeights(d.weights);
+        set('foods', d.foods, saveFoods);
       },
     };
   }, [set]);
 
   const t = resolveTheme(data?.settings.themeMode ?? 'system', system);
-  const value = useMemo(() => (data ? { ...data, ...actions, t, today } : null), [data, actions, t, today]);
+  const plan = useMemo(() => (data?.profile ? makePlan(data.profile, data.weights, data.log, today) : null), [data?.profile, data?.weights, data?.log, today]);
+  const value = useMemo(() => {
+    if (!data) return null;
+    const goals = plan && data.profile?.autoGoals ? plan.goals : data.settings.goals;
+    return { ...data, ...actions, t, today, plan, goals };
+  }, [data, actions, t, today, plan]);
   if (!value) return <>{fallback(t)}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

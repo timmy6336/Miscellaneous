@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Profile, WeightEntry } from './body';
+import { Product } from './foodfacts';
 import { DEFAULT_GOALS } from './log';
 import { DEFAULT_CATEGORIES } from './recipes';
 import { LogEntry, Recipe, Settings, ShoppingItem } from './types';
@@ -9,6 +11,9 @@ export const KEYS = {
   settings: 'recipe-book/settings/v1',
   log: 'recipe-book/log/v1',
   shopping: 'recipe-book/shopping/v1',
+  profile: 'recipe-book/profile/v1',
+  weights: 'recipe-book/weights/v1',
+  foods: 'recipe-book/foods/v1',
 };
 
 export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original' };
@@ -27,15 +32,28 @@ const save = (key: string, value: unknown): Promise<void> => AsyncStorage.setIte
 /** Fills in fields added in later versions. */
 export const normalizeRecipe = (r: Recipe): Recipe => ({ ...r, categories: r.categories ?? [], made: r.made ?? [], planned: r.planned ?? [] });
 
-export type AppData = { recipes: Recipe[]; categories: string[]; settings: Settings; log: LogEntry[]; shopping: ShoppingItem[] };
+export type AppData = {
+  recipes: Recipe[];
+  categories: string[];
+  settings: Settings;
+  log: LogEntry[];
+  shopping: ShoppingItem[];
+  profile: Profile | null;
+  weights: WeightEntry[];
+  /** Scanned products, most recent first. */
+  foods: Product[];
+};
 
 export async function loadAll(): Promise<AppData> {
-  const [recipes, categories, settings, log, shopping] = await Promise.all([
+  const [recipes, categories, settings, log, shopping, profile, weights, foods] = await Promise.all([
     load<Recipe[]>(KEYS.recipes, []),
     load<string[]>(KEYS.categories, DEFAULT_CATEGORIES),
     load<Partial<Settings>>(KEYS.settings, {}),
     load<LogEntry[]>(KEYS.log, []),
     load<ShoppingItem[]>(KEYS.shopping, []),
+    load<Profile | null>(KEYS.profile, null),
+    load<WeightEntry[]>(KEYS.weights, []),
+    load<Product[]>(KEYS.foods, []),
   ]);
   return {
     recipes: recipes.map(normalizeRecipe),
@@ -43,6 +61,9 @@ export async function loadAll(): Promise<AppData> {
     settings: { ...DEFAULT_SETTINGS, ...settings, goals: { ...DEFAULT_GOALS, ...settings.goals } },
     log,
     shopping,
+    profile,
+    weights,
+    foods,
   };
 }
 
@@ -51,6 +72,9 @@ export const saveCategories = (v: string[]) => save(KEYS.categories, v);
 export const saveSettings = (v: Settings) => save(KEYS.settings, v);
 export const saveLog = (v: LogEntry[]) => save(KEYS.log, v);
 export const saveShopping = (v: ShoppingItem[]) => save(KEYS.shopping, v);
+export const saveProfile = (v: Profile | null) => save(KEYS.profile, v);
+export const saveWeights = (v: WeightEntry[]) => save(KEYS.weights, v);
+export const saveFoods = (v: Product[]) => save(KEYS.foods, v);
 
 // ---------------------------------------------------------------------------
 // Backup
@@ -78,6 +102,9 @@ export function readBackup(text: string): AppData {
     settings: { ...DEFAULT_SETTINGS, ...obj.settings, goals: { ...DEFAULT_GOALS, ...obj.settings?.goals } },
     log: Array.isArray(obj.log) ? obj.log : [],
     shopping: Array.isArray(obj.shopping) ? obj.shopping : [],
+    profile: obj.profile ?? null,
+    weights: Array.isArray(obj.weights) ? obj.weights : [],
+    foods: Array.isArray(obj.foods) ? obj.foods : [],
   };
 }
 
@@ -90,5 +117,8 @@ export function mergeBackup(current: AppData, backup: AppData): AppData {
     settings: current.settings,
     log: byId(current.log, backup.log),
     shopping: byId(current.shopping, backup.shopping),
+    profile: current.profile ?? backup.profile,
+    weights: [...backup.weights, ...current.weights.filter((w) => !backup.weights.some((b) => b.date === w.date))].sort((a, b) => a.date.localeCompare(b.date)),
+    foods: [...backup.foods, ...current.foods.filter((f) => !backup.foods.some((b) => b.barcode === f.barcode))],
   };
 }

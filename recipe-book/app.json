@@ -45,6 +45,13 @@
           "cameraPermission": "Recipe Book uses the camera so you can take a picture of a dish.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Recipe Book uses the camera to scan food barcodes and take pictures of dishes.",
+          "recordAudioAndroid": false
+        }
       ]
     ]
   }

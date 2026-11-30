@@ -2,7 +2,7 @@
 
 A phone app for keeping your recipes, tracking when you last made them, planning what to make next, and keeping an eye on calories and macros.
 
-**Four tabs:** Recipes · Today (food log) · Plan (calendar) · Shopping. Settings are behind the ⚙ button.
+**Five tabs:** Recipes · Today (food log) · Progress (weight and plan) · Plan (calendar) · Shopping. Settings are behind the ⚙ button.
 
 ### Recipes
 
@@ -27,8 +27,18 @@ A phone app for keeping your recipes, tracking when you last made them, planning
 ### Today: calorie and macro tracking
 - Set daily goals for calories, protein, carbs and fat in Settings (or pick a split: balanced, high protein, lower carb).
 - Log what you eat by meal (breakfast, lunch, dinner, snacks) three ways: **servings of one of your recipes** (nutrition comes from its ingredients), **a food line** like “1 banana” or “200g greek yogurt” (estimated from the built-in table), or **quick add** your own numbers.
+- **Scan a barcode** on packaged food (or type the number) to get its calories and macros from [Open Food Facts](https://world.openfoodfacts.org), a free open database. Log it by servings or grams; scanned foods are remembered for one-tap re-logging. Needs internet; if a product isn't in the database you can type the label values in.
+- **Suggestions** through the day: how much protein you still need with easy ways to get it (including your own high-protein recipes), warnings when you're well over, or short of a bulk's surplus.
 - A ring shows calories against your goal and bars show each macro. Recipes planned for today show up for one-tap logging.
 - The last 7 days as a bar chart with your goal line, your average and your logging streak. Step back through previous days with the arrows.
+
+### Progress: your profile, goal and weight
+- **Profile**: sex, age, height, weight (lb/ft or kg/cm) and activity level.
+- **Goal**: Lose weight, Cut (lose fat, keep muscle), Maintain, Body recomp, Lean bulk or Bulk. Each sets a calorie surplus or deficit and a protein level (e.g. ~2.2 g/kg for cutting and recomp, where muscle matters most). Optionally add a **goal weight and a date**: calories are set to get there on time, but never faster than ~1% of body weight a week (or 0.5% when gaining) or below 1200/1500 kcal; if your date is too aggressive it tells you when you'll realistically get there.
+- **How it works**: maintenance starts from the Mifflin-St Jeor formula × activity. Your daily goals come from that plus your goal, with protein based on a healthy weight for your height, fat at 25–30% of calories and carbs the rest. Turn off “Use as my daily goals” to keep your own numbers.
+- **Daily weigh-ins with variance handled**: scale weight jumps 1–2 kg day to day, so the app follows a smoothed **trend weight** (Holt's double exponential smoothing, which ignores daily noise but doesn't lag behind steady loss or gain). The chart shows scale readings as dots and the trend as a line.
+- **Learns your real maintenance**: after ~2 weeks of weigh-ins and 10+ well-logged days, it compares what you ate with how your weight actually moved (a fitted line through your weigh-ins × 7700 kcal/kg) and shifts your targets toward that measured number.
+- **Progress check**: rate per week vs plan (“on track”, “losing faster than planned”…), total change, distance to goal and projected date.
 
 ### Plan and Shopping
 - **Plan**: the calendar from before, for planning and seeing what you've made.
@@ -39,7 +49,7 @@ A phone app for keeping your recipes, tracking when you last made them, planning
 - Daily goals, units, categories.
 - **Backup**: export everything as text (send it to yourself) and paste it back to restore or merge on a new phone.
 
-Everything is stored on the phone. There's no account and no server.
+Everything is stored on the phone. There's no account and no server (barcode lookups are the only thing that goes online). The calorie and weight maths are estimates, not medical advice.
 
 ## Install on Android
 
@@ -82,5 +92,8 @@ npx expo run:android   # needs Android SDK; or build via the GitHub Action
 - `src/log.ts`: food log, goals, weekly summary
 - `src/shopping.ts`: shopping list merging and aisles
 - `src/cooking.ts`: step timers, unit conversion
+- `src/body.ts`: energy needs, goal plans, weight trend, measured maintenance
+- `src/coach.ts`: daily and progress suggestions
+- `src/foodfacts.ts`: barcode lookups
 - `src/storage.ts`, `src/store.tsx`: saving on the phone, backup, app state
 - `App.tsx`, `src/screens/`, `src/components/`: the UI

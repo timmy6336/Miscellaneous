@@ -7,11 +7,11 @@ import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { Segmented } from '../components/visual';
 import { GOAL_PRESETS, goalsFromSplit } from '../log';
 import { useStore } from '../store';
-import { makeBackup, mergeBackup, readBackup } from '../storage';
+import { AppData, makeBackup, mergeBackup, readBackup } from '../storage';
 import { shadow, Theme } from '../theme';
 import { Macros } from '../types';
 
-export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => void; onManageCategories: () => void }) {
+export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBack: () => void; onManageCategories: () => void; onProfile: () => void }) {
   const store = useStore();
   const { t, settings, updateSettings, recipes, log } = store;
   const [goals, setGoals] = useState(() => toText(settings.goals));
@@ -25,7 +25,7 @@ export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => v
   const doImport = (replace: boolean) => {
     try {
       const backup = readBackup(backupText);
-      const current = { recipes: store.recipes, categories: store.categories, settings: store.settings, log: store.log, shopping: store.shopping };
+      const current = snapshot(store);
       store.replaceAll(replace ? { ...backup, recipes: backup.recipes } : mergeBackup(current, backup));
       setImporting(false);
       setBackupText('');
@@ -57,6 +57,33 @@ export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => v
         </Card>
 
         <Card t={t} title="Daily goals" icon="flag-outline">
+          {store.profile?.autoGoals && store.plan ? (
+            <View>
+              <Text style={{ color: t.text, fontSize: 15, lineHeight: 21 }}>
+                Set from your profile: <Text style={{ fontWeight: '800' }}>{store.plan.goals.kcal} kcal</Text> · P {store.plan.goals.protein} · C {store.plan.goals.carbs} · F {store.plan.goals.fat} g
+              </Text>
+              <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 4 }}>They update as your weight and logs change.</Text>
+              <View style={[styles.row, { marginTop: 12 }]}>
+                <Button t={t} kind="secondary" icon="person-outline" label="Profile" onPress={onProfile} style={{ flex: 1 }} />
+                <Button
+                  t={t}
+                  kind="ghost"
+                  label="Use my own numbers"
+                  onPress={() => {
+                    setGoals(toText(store.plan!.goals));
+                    store.setProfile({ ...store.profile!, autoGoals: false });
+                  }}
+                  style={{ flex: 1.3 }}
+                />
+              </View>
+            </View>
+          ) : (
+          <>
+          {store.profile ? (
+            <Button t={t} kind="secondary" icon="sparkles-outline" label="Use goals from my profile" onPress={() => store.setProfile({ ...store.profile!, autoGoals: true })} style={{ marginBottom: 12 }} />
+          ) : (
+            <Button t={t} kind="secondary" icon="person-add-outline" label="Work them out for me (set up profile)" onPress={onProfile} style={{ marginBottom: 12 }} />
+          )}
           <View style={styles.row}>
             {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
               <View key={k} style={{ flex: 1 }}>
@@ -85,6 +112,8 @@ export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => v
             ))}
           </View>
           <Button t={t} label="Save goals" icon="checkmark" disabled={!changed} onPress={() => parsed && updateSettings({ goals: parsed })} style={{ marginTop: 12 }} />
+          </>
+          )}
         </Card>
 
         <Card t={t} title="Units on recipes" icon="swap-horizontal-outline">
@@ -116,7 +145,7 @@ export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => v
               icon="share-outline"
               label="Export"
               style={{ flex: 1 }}
-              onPress={() => Share.share({ title: 'Recipe Book backup', message: makeBackup({ recipes, categories: store.categories, settings, log, shopping: store.shopping }) })}
+              onPress={() => Share.share({ title: 'Recipe Book backup', message: makeBackup(snapshot(store)) })}
             />
             <Button t={t} kind="secondary" icon="download-outline" label="Restore" style={{ flex: 1 }} onPress={() => setImporting(true)} />
           </View>
@@ -150,6 +179,17 @@ export function SettingsScreen({ onBack, onManageCategories }: { onBack: () => v
     </View>
   );
 }
+
+const snapshot = (s: AppData): AppData => ({
+  recipes: s.recipes,
+  categories: s.categories,
+  settings: s.settings,
+  log: s.log,
+  shopping: s.shopping,
+  profile: s.profile,
+  weights: s.weights,
+  foods: s.foods,
+});
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 type GoalText = Record<keyof Macros, string>;
