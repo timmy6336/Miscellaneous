@@ -2,6 +2,7 @@
 
 import { ParsedRecipe } from './parse';
 import { newId, Recipe } from './types';
+import { formatQty, unitLabel } from './units';
 
 export function emptyRecipe(now = Date.now()): Recipe {
   return {
@@ -32,6 +33,8 @@ export function applyParsed(recipe: Recipe, parsed: ParsedRecipe): Recipe {
     ingredients: parsed.ingredients,
     steps: parsed.steps,
     notes: parsed.notes,
+    prepMinutes: parsed.prepMinutes ?? recipe.prepMinutes ?? null,
+    cookMinutes: parsed.cookMinutes ?? recipe.cookMinutes ?? null,
   };
 }
 
@@ -69,22 +72,26 @@ export function calendarMarks(recipes: Recipe[]): Record<string, { made: number;
   return marks;
 }
 
-export type SortMode = 'recent' | 'name' | 'lastMade';
+export type SortMode = 'recent' | 'name' | 'lastMade' | 'rating';
+
+/** Special filter value for favourites. */
+export const FAVORITES = '\u2665 Favorites';
 
 /**
- * @param category only recipes in this category; null = all.
+ * @param category only recipes in this category (or FAVORITES); null = all.
  */
 export function sortRecipes(recipes: Recipe[], mode: SortMode, query: string, category: string | null = null): Recipe[] {
   const q = query.trim().toLowerCase();
   const filtered = recipes.filter(
     (r) =>
-      (!category || r.categories.includes(category)) &&
+      (!category || (category === FAVORITES ? !!r.favorite : r.categories.includes(category))) &&
       (!q || r.name.toLowerCase().includes(q) || r.ingredients.some((i) => i.name.toLowerCase().includes(q)) || r.categories.some((c) => c.toLowerCase().includes(q))),
   );
   const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name);
   return [...filtered].sort((a, b) => {
     if (mode === 'name') return byName(a, b);
     if (mode === 'lastMade') return (lastMade(b) ?? '').localeCompare(lastMade(a) ?? '') || byName(a, b);
+    if (mode === 'rating') return (b.rating ?? 0) - (a.rating ?? 0) || +!!b.favorite - +!!a.favorite || byName(a, b);
     return b.updatedAt - a.updatedAt;
   });
 }
@@ -142,3 +149,69 @@ export function categoryCounts(recipes: Recipe[]): Record<string, number> {
   for (const r of recipes) for (const c of r.categories) counts[c] = (counts[c] ?? 0) + 1;
   return counts;
 }
+
+// ---------------------------------------------------------------------------
+// Copying, sharing, picking
+
+/** A copy with a new id and no history. */
+export function duplicateRecipe(r: Recipe, now = Date.now()): Recipe {
+  return {
+    ...r,
+    id: newId(),
+    name: `${r.name} (copy)`,
+    ingredients: r.ingredients.map((i) => ({ ...i, id: newId() })),
+    steps: r.steps.map((s) => ({ ...s, id: newId() })),
+    made: [],
+    planned: [],
+    favorite: false,
+    rating: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+const ingredientLine = (i: Recipe['ingredients'][number]) => {
+  const amount = [formatQty(i.qty), unitLabel(i.unit, i.qty?.max ?? 1)].filter(Boolean).join(' ');
+  let line = [amount, i.name].filter(Boolean).join(' ');
+  if (i.note) line += `, ${i.note}`;
+  if (i.optional) line += ' (optional)';
+  return line;
+};
+
+/** Plain text that reads well in a message and pastes back in as the same recipe. */
+export function recipeToText(r: Recipe): string {
+  const out: string[] = [r.name];
+  if (r.description) out.push(r.description);
+  if (r.yieldNote) out.push(`(${r.yieldNote})`);
+  out.push(`Serves ${r.servings}`);
+  if (r.prepMinutes) out.push(`Prep time: ${r.prepMinutes} minutes`);
+  if (r.cookMinutes) out.push(`Cook time: ${r.cookMinutes} minutes`);
+  out.push('', 'Ingredients');
+  let group: string | null = null;
+  for (const i of r.ingredients) {
+    if (i.group !== group && i.group) out.push(`${i.group}:`);
+    group = i.group;
+    out.push(ingredientLine(i));
+  }
+  out.push('', 'Instructions', ...r.steps.map((s, n) => `${n + 1}. ${s.text}`));
+  if (r.notes.trim()) out.push('', 'Notes', r.notes.trim());
+  return out.join('\n');
+}
+
+/**
+ * Something to cook: favours favourites, higher ratings and recipes not made
+ * for a while. `rand` is injectable for tests.
+ */
+export function pickRecipe(recipes: Recipe[], today: string, rand = Math.random): Recipe | null {
+  if (!recipes.length) return null;
+  const weights = recipes.map((r) => {
+    const last = lastMade(r);
+    const daysSince = last ? Math.max(0, (Date.parse(today) - Date.parse(last)) / 86_400_000) : 30;
+    return (1 + Math.min(daysSince, 60) / 10) * (r.favorite ? 2 : 1) * (1 + (r.rating ?? 3) / 5);
+  });
+  let x = rand() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < recipes.length; i++) if ((x -= weights[i]) < 0) return recipes[i];
+  return recipes[recipes.length - 1];
+}
+
+export const formatMinutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);

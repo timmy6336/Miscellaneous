@@ -5,6 +5,8 @@ import { Button, Chip, Field, IconButton, SectionTitle, Sheet, Stepper } from '.
 import { estimateNutrition, formatCalories, formatGrams, parseManual, resolveNutrition } from '../nutrition';
 import { parseIngredient, parseIngredientList, parseRecipe, parseSteps } from '../parse';
 import { CategoryPicker } from '../components/Categories';
+import { Cover } from '../components/visual';
+import { choosePhoto, deletePhoto } from '../photos';
 import { applyParsed, suggestCategories } from '../recipes';
 import { Theme } from '../theme';
 import { Ingredient, ManualNutrition, newId, Recipe, Step } from '../types';
@@ -50,15 +52,32 @@ export function RecipeEditor({
       Alert.alert('Add a name', 'Give the recipe a name before saving.');
       return;
     }
+    if (initial.photo && initial.photo !== r.photo) deletePhoto(initial.photo);
     onSave({ ...r, name: r.name.trim(), updatedAt: Date.now() });
+  };
+
+  const discard = () => {
+    if (r.photo && r.photo !== initial.photo) deletePhoto(r.photo);
+    onCancel();
   };
 
   const cancel = () => {
     if (!dirty) return onCancel();
     Alert.alert('Discard changes?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onCancel },
+      { text: 'Discard', style: 'destructive', onPress: discard },
     ]);
+  };
+
+  const setPhoto = (uri: string | null) => {
+    // A photo picked in this edit session and then replaced isn't needed.
+    if (r.photo && r.photo !== initial.photo) deletePhoto(r.photo);
+    set({ photo: uri });
+  };
+
+  const minutes = (v: string) => {
+    const n = parseInt(v.replace(/\D/g, ''), 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
   };
 
   const onPasted = (mode: PasteMode, text: string) => {
@@ -111,12 +130,28 @@ export function RecipeEditor({
         <Button t={t} kind="secondary" icon="clipboard-outline" label="Paste a whole recipe" onPress={() => setPaste('recipe')} />
         <Text style={[styles.hint, { color: t.muted }]}>Name, description, ingredients, instructions and notes are split out for you.</Text>
 
+        <Pressable onPress={() => choosePhoto(setPhoto, r.photo ? () => setPhoto(null) : undefined)} style={styles.photo} accessibilityRole="button" accessibilityLabel={r.photo ? 'Change photo' : 'Add a photo'}>
+          <Cover recipe={r} height={150} radius={16} emojiSize={56} />
+          <View style={styles.photoBadge}>
+            <Ionicons name="camera" size={16} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{r.photo ? 'Change photo' : 'Add a photo'}</Text>
+          </View>
+        </Pressable>
+
         <Field t={t} label="Name" value={r.name} onChangeText={(name) => set({ name })} placeholder="e.g. Gochujang marinade" />
         <Field t={t} label="Description" value={r.description} onChangeText={(description) => set({ description })} multiline placeholder="What's it like?" />
         <Field t={t} label="Makes / for (optional)" value={r.yieldNote} onChangeText={(yieldNote) => set({ yieldNote })} placeholder="e.g. For 2.5–3 lbs chicken" />
         <View style={styles.row}>
           <Text style={[styles.label, { color: t.muted }]}>SERVINGS</Text>
           <Stepper t={t} value={r.servings} onChange={(servings) => set({ servings })} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Field t={t} label="Prep (min)" value={r.prepMinutes ? String(r.prepMinutes) : ''} onChangeText={(v) => set({ prepMinutes: minutes(v) })} keyboardType="number-pad" placeholder="—" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field t={t} label="Cook (min)" value={r.cookMinutes ? String(r.cookMinutes) : ''} onChangeText={(v) => set({ cookMinutes: minutes(v) })} keyboardType="number-pad" placeholder="—" />
+          </View>
         </View>
 
         <Text style={[styles.label, { color: t.muted, marginTop: 8 }]}>CATEGORIES</Text>
@@ -382,6 +417,8 @@ function PasteForm({ t, mode, onSubmit }: { t: Theme; mode: PasteMode; onSubmit:
 }
 
 const styles = StyleSheet.create({
+  photo: { marginBottom: 16, marginTop: 14 },
+  photoBadge: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 6 },
   headerTitle: { flex: 1, fontSize: 18, fontWeight: '700' },
   hint: { fontSize: 13, marginTop: 8, marginBottom: 16, lineHeight: 18 },

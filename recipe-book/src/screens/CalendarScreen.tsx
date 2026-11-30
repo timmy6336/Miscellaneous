@@ -37,7 +37,7 @@ export function CalendarScreen({
 
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
-      <Text style={[styles.h1, { color: t.text }]}>Calendar</Text>
+      <Text style={[styles.h1, { color: t.text }]}>Meal plan</Text>
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <MonthCalendar t={t} month={month} onMonth={setMonth} selected={day} onSelect={setDay} today={today} marks={marks} />
         <View style={styles.legend}>

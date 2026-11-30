@@ -130,7 +130,22 @@ export type ParsedRecipe = {
   ingredients: Ingredient[];
   steps: Step[];
   notes: string;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
 };
+
+/** "10 minutes", "1 hr 15 min", "1.5 hours" -> minutes. */
+export function parseDuration(s: string): number | null {
+  let total = 0;
+  let found = false;
+  const re = /(\d+(?:[.,]\d+)?)\s*(h|hrs?|hours?|m|mins?|minutes?)\b/gi;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const n = parseFloat(m[1].replace(',', '.'));
+    total += /^h/i.test(m[2]) ? n * 60 : n;
+    found = true;
+  }
+  return found ? Math.round(total) : null;
+}
 
 type Section = 'intro' | 'ingredients' | 'steps' | 'notes';
 
@@ -177,6 +192,8 @@ export function parseRecipe(text: string): ParsedRecipe {
   let yieldNote = '';
   const description: string[] = [];
   const extraNotes: string[] = [];
+  let prepMinutes: number | null = null;
+  let cookMinutes: number | null = null;
   for (const line of intro) {
     const serves = /\b(?:serves|servings?|makes|yields?)\b\s*:?\s*(\d+)(?:\s*(?:–|-|to)\s*(\d+))?/i.exec(line);
     if (serves && line.length < 60) {
@@ -187,8 +204,13 @@ export function parseRecipe(text: string): ParsedRecipe {
       yieldNote = capitalize(line.replace(/^\(|\)$/g, '').trim());
       continue;
     }
-    if (/^(?:prep|cook|total|active|bake|marinate|rest)\s*(?:ing)?\s*time\b/i.test(line)) {
-      extraNotes.push(line);
+    const time = /^(prep|cook|bake|total|active|marinate|rest)\s*(?:ing)?\s*time\b\s*:?\s*(.*)$/i.exec(line);
+    if (time) {
+      const mins = parseDuration(time[2]);
+      const kind = time[1].toLowerCase();
+      if (mins != null && kind === 'prep') prepMinutes = mins;
+      else if (mins != null && (kind === 'cook' || kind === 'bake')) cookMinutes = mins;
+      else extraNotes.push(line);
       continue;
     }
     const w = words(line);
@@ -211,5 +233,7 @@ export function parseRecipe(text: string): ParsedRecipe {
     ingredients: parseIngredientList(sections.ingredients.join('\n')),
     steps: parseSteps(steps.join('\n')),
     notes: [...sections.notes, ...extraNotes].map((l) => l.replace(BULLET, '').trim()).filter(Boolean).join('\n'),
+    prepMinutes,
+    cookMinutes,
   };
 }

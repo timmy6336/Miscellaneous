@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#D9572B",
+        "backgroundColor": "#EC5B2C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -23,6 +23,29 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#EC5B2C",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1A1513"
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Recipe Book uses your photos so you can add a picture to a recipe.",
+          "cameraPermission": "Recipe Book uses the camera so you can take a picture of a dish.",
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

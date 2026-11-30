@@ -1,6 +1,10 @@
 # Recipe Book
 
-A phone app for keeping your recipes, tracking when you last made them and planning what to make next.
+A phone app for keeping your recipes, tracking when you last made them, planning what to make next, and keeping an eye on calories and macros.
+
+**Four tabs:** Recipes · Today (food log) · Plan (calendar) · Shopping. Settings are behind the ⚙ button.
+
+### Recipes
 
 - **Structured recipes**: name, description, “makes / for” note, number of servings, ingredients, instructions and additional notes. Every ingredient and every step is its own item, not one block of text.
 - **Two ways to add ingredients**: one at a time (amount, unit, ingredient, note, optional), or paste a list and each line becomes an ingredient. Steps work the same way.
@@ -12,6 +16,28 @@ A phone app for keeping your recipes, tracking when you last made them and plann
 - **Made it**: tap “I made this today” (or log another day) to track the last time and how often you've made it.
 - **Calendar**: a month view with a dot for every day you made something and every day you've planned. Plan a recipe for any future day, and see what's coming up.
 - **While cooking**: tick off ingredients and steps as you go.
+- **Cook mode**: full-screen, one big step at a time, and the screen stays on. Times in a step (“simmer 20–25 minutes”, “rest 1 hour”) become one-tap timers that count down, vibrate and pop up when done; several can run at once. Tap ☰ for the ingredients. When you finish, it offers to log that you made it and what you ate.
+- **Photos**: add a photo of the dish from the camera or gallery. Recipes without one get a coloured cover with an emoji for their category.
+- **Favourites and ratings**: heart a recipe and give it 1–5 stars; filter by ♥ Favorites and sort by Top rated.
+- **Prep and cook times**: typed in, or picked up from “Prep time: 10 minutes” lines when you paste a recipe.
+- **US / metric**: show cups, ounces and pounds as ml and grams (or the other way round). Spoons, cloves and cans stay as written.
+- **Share, duplicate**: share a recipe as text (it pastes straight back into the app on another phone), or duplicate it to make a variation.
+- **What should I cook?**: the 🎲 button picks a recipe for you, favouring favourites, high ratings and things you haven't made in a while.
+
+### Today: calorie and macro tracking
+- Set daily goals for calories, protein, carbs and fat in Settings (or pick a split: balanced, high protein, lower carb).
+- Log what you eat by meal (breakfast, lunch, dinner, snacks) three ways: **servings of one of your recipes** (nutrition comes from its ingredients), **a food line** like “1 banana” or “200g greek yogurt” (estimated from the built-in table), or **quick add** your own numbers.
+- A ring shows calories against your goal and bars show each macro. Recipes planned for today show up for one-tap logging.
+- The last 7 days as a bar chart with your goal line, your average and your logging streak. Step back through previous days with the arrows.
+
+### Plan and Shopping
+- **Plan**: the calendar from before, for planning and seeing what you've made.
+- **Shopping list**: add a recipe's ingredients (scaled to the servings you're showing, optional ones left off) or all of this week's planned recipes at once. The same ingredient from different recipes is combined (“3 cloves garlic” + “4 garlic cloves” = 7 cloves) and everything is grouped by aisle. Tick items off, clear them, or share the list as text.
+
+### Settings
+- **Light, dark or follow the phone.**
+- Daily goals, units, categories.
+- **Backup**: export everything as text (send it to yourself) and paste it back to restore or merge on a new phone.
 
 Everything is stored on the phone. There's no account and no server.
 
@@ -52,5 +78,9 @@ npx expo run:android   # needs Android SDK; or build via the GitHub Action
 - `src/parse.ts`: ingredient lines, lists, steps and whole recipes
 - `src/units.ts`: units, amounts, fractions
 - `src/nutrition.ts`: calorie table and estimates
-- `src/recipes.ts`: made-it log, planning, sorting
+- `src/recipes.ts`: made-it log, planning, sorting, sharing, random pick
+- `src/log.ts`: food log, goals, weekly summary
+- `src/shopping.ts`: shopping list merging and aisles
+- `src/cooking.ts`: step timers, unit conversion
+- `src/storage.ts`, `src/store.tsx`: saving on the phone, backup, app state
 - `App.tsx`, `src/screens/`, `src/components/`: the UI

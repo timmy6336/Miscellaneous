@@ -43,6 +43,56 @@ export type Recipe = {
   planned: string[];
   createdAt: number;
   updatedAt: number;
+  favorite?: boolean;
+  /** 1–5 stars, or null/undefined when not rated. */
+  rating?: number | null;
+  prepMinutes?: number | null;
+  cookMinutes?: number | null;
+  /** Local file URI of a photo of the dish. */
+  photo?: string | null;
+};
+
+/** Calories and macros as plain numbers (grams for macros). */
+export type Macros = { kcal: number; protein: number; carbs: number; fat: number };
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+/** Something eaten, with its nutrition fixed at the time it was logged. */
+export type LogEntry = {
+  id: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  meal: Meal;
+  name: string;
+  /** Set when it's servings of a saved recipe. */
+  recipeId?: string | null;
+  servings?: number | null;
+  /** e.g. "1 banana" for an ingredient-style entry. */
+  detail?: string | null;
+  macros: Macros;
+  createdAt: number;
+};
+
+export type Aisle = 'Produce' | 'Meat & fish' | 'Dairy & eggs' | 'Bakery' | 'Pantry' | 'Spices & sauces' | 'Frozen' | 'Drinks' | 'Other';
+
+export type ShoppingItem = {
+  id: string;
+  name: string;
+  qty: Qty | null;
+  unit: string | null;
+  note?: string | null;
+  checked: boolean;
+  aisle: Aisle;
+  /** Recipes it came from. */
+  sources: string[];
+  createdAt: number;
+};
+
+export type Settings = {
+  themeMode: 'system' | 'light' | 'dark';
+  goals: Macros;
+  /** Units to show amounts in on the recipe screen. */
+  units: 'original' | 'metric' | 'us';
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

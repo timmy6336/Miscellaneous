@@ -106,7 +106,8 @@ Freezes well.`);
   assert.equal(r.servings, 4);
   assert.deepEqual(r.ingredients.map((i) => i.name), ['flour', 'sugar', 'milk', 'egg']);
   assert.deepEqual(r.steps.map((s) => s.text), ['Whisk the dry ingredients.', 'Add milk and egg; stir.', 'Cook on a hot griddle.']);
-  assert.equal(r.notes, "Freezes well.\nPrep time: 10 minutes\ndon't overmix.");
+  assert.equal(r.notes, "Freezes well.\ndon't overmix.");
+  assert.equal(r.prepMinutes, 10);
 
   // No headings: amounts are ingredients, the rest are steps.
   const bare = parseRecipe('Toast\n2 slices bread\n1 Tbsp butter\nToast the bread.\nSpread the butter.');
