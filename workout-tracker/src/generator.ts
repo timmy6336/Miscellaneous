@@ -1,7 +1,7 @@
 // Builds a workout for today from what's rested, what's been neglected this
 // week, your goal, and the equipment where you are.
 
-import { addDays, fromKey } from './dates';
+import { addDays, daysBetween, fromKey } from './dates';
 import { isAvailable, Location, STAPLES } from './equipment';
 import { MUSCLE_LABEL, normalize } from './exercises';
 import { GOALS, muscleRecovery } from './training';
@@ -119,6 +119,8 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
   if (focus === 'full') for (const m of ['quadriceps', 'chest', 'lats', 'hamstrings', 'shoulders'] as Muscle[]) if (recovery[m] >= 0.55) need[m] = Math.max(need[m], IMPORTANCE[m]);
 
   const familiar = new Set(ctx.workouts.flatMap((w) => w.exercises.map((e) => e.exerciseId)));
+  // Mix it up: exercises done in the last two weeks (days ago, most recent) are avoided when there's another option.
+  const recent = recentExercises(ctx.workouts, ctx.today);
   const inRoutines = new Set(ctx.routines.flatMap((r) => r.exercises.flatMap((e) => [e.exerciseId, ...e.alternatives])));
   const exclude = new Set(opts.exclude ?? []);
   const pool = ctx.library.filter(
@@ -153,7 +155,9 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
       for (const m of e.primary) if (recovery[m] < 0.55) s -= 1.5;
       for (const m of e.secondary) if (recovery[m] < 0.4) s -= 0.3;
       if (STAPLES.has(e.id)) s += 0.6;
-      if (familiar.has(e.id)) s += 0.25;
+      const ago = recent.get(e.id);
+      if (ago != null) s -= RECENT_PENALTY * (0.4 + 0.6 * (1 - ago / RECENT_DAYS));
+      else if (familiar.has(e.id)) s += 0.25;
       if (inRoutines.has(e.id)) s += 0.2;
       if (e.mechanic === 'compound') s += compoundSlot ? 0.45 : 0;
       else if (!compoundSlot) s += 0.2;
@@ -183,10 +187,12 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
     const e = best.e;
     chosen.push(e);
     const hit = e.primary.filter((m) => need[m] > 0);
+    // Name what it's replacing, if this muscle was trained with something else recently.
+    const swappedFor = recent.get(e.id) == null ? [...recent.keys()].map((id) => ctx.byId.get(id)).find((x) => x && x.primary[0] === e.primary[0] && x.id !== e.id) : null;
     whys.push(
-      hit.length
+      (hit.length
         ? `${hit.map((m) => MUSCLE_LABEL[m]).join(' & ')}: ${hit.some((m) => (week[m] ?? 0) < target / 2) ? 'behind on sets this week' : 'rested and ready'}`
-        : 'Rounds out the session',
+        : 'Rounds out the session') + (swappedFor ? ` · a change from ${swappedFor.name}` : ''),
     );
     for (const m of e.primary) need[m] = (need[m] ?? 0) * 0.4;
     for (const m of e.secondary) need[m] = (need[m] ?? 0) * 0.8;
@@ -213,6 +219,26 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
   if (exercises.length < count) notes.push(`Only found ${exercises.length} good exercise${exercises.length === 1 ? '' : 's'} for this with your equipment.`);
   const note = notes.length ? notes.join(' ') : null;
   return { exercises, targets, resting, minutes, title: `${label}${location ? ` · ${location.name}` : ''}`, note, restSec: opts.restSec ?? null };
+}
+
+/** How far back "recently done" looks, and how strongly a repeat is avoided. */
+export const RECENT_DAYS = 14;
+const RECENT_PENALTY = 1.6;
+
+/** Exercises done in the last two weeks: id -> days since you last did it. */
+export function recentExercises(workouts: Workout[], today: string): Map<string, number> {
+  const since = addDays(today, -RECENT_DAYS);
+  const out = new Map<string, number>();
+  for (const w of workouts) {
+    if (!w.endedAt || w.date < since || w.date > today) continue;
+    const ago = daysBetween(w.date, today);
+    for (const e of w.exercises) {
+      if (!e.sets.some((s) => s.done)) continue;
+      const prev = out.get(e.exerciseId);
+      if (prev == null || ago < prev) out.set(e.exerciseId, ago);
+    }
+  }
+  return out;
 }
 
 /** Turns a generated workout into a routine (to start now or save). */

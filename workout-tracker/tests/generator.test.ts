@@ -96,3 +96,25 @@ test('hanging and odd "other" exercises need real equipment', () => {
   assert.ok(!isAvailable(ex('London_Bridges'), home));
   assert.ok(isAvailable(ex('Butt_Lift_Bridge'), bodyweight));
 });
+
+test('mixes up exercises done in the last two weeks', async () => {
+  const { recentExercises, RECENT_DAYS } = await import('../src/generator');
+  const opts = { count: 5, focus: 'upper' as const, location: home, goal: 'muscle' as const, experience: 'intermediate' as const, seed: 1 };
+  const first = generateWorkout(opts, ctx());
+  const log = (date: string): Workout => {
+    const t0 = Date.parse(date + 'T08:00:00');
+    return { id: date, routineId: null, name: 'U', date, startedAt: t0, endedAt: t0 + 3e6, notes: '', exercises: first.exercises.map((x, i) => ({ id: String(i), exerciseId: x.exercise.id, name: x.exercise.name, repMin: 8, repMax: 12, restSec: 90, note: '', group: null, sets: [{ id: 'a', weight: 10, reps: 10, done: true }] })) };
+  };
+  // Done 4 days ago: most of it changes, triceps included.
+  const recent = [log(addDays(today, -4))];
+  assert.equal(recentExercises(recent, today).get(first.exercises[0].exercise.id), 4);
+  const next = generateWorkout(opts, { ...ctx(), workouts: recent, now: now + 4 * 864e5 });
+  const before = new Set(first.exercises.map((x) => x.exercise.id));
+  const repeats = next.exercises.filter((x) => before.has(x.exercise.id));
+  assert.ok(repeats.length <= 1, `repeated: ${repeats.map((x) => x.exercise.name)}`);
+  const tri = (g: typeof first) => g.exercises.find((x) => x.exercise.primary.includes('triceps'))?.exercise.id;
+  if (tri(first) && tri(next)) assert.notEqual(tri(next), tri(first));
+  assert.ok(next.exercises.some((x) => /a change from/.test(x.why)));
+  // Older than two weeks: no longer counts as recent.
+  assert.equal(recentExercises([log(addDays(today, -(RECENT_DAYS + 1)))], today).size, 0);
+});
