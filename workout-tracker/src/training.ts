@@ -3,7 +3,7 @@
 
 import { addDays, daysBetween, fromKey } from './dates';
 import { isBodyweight, MAIN_MUSCLES, MUSCLE_LABEL } from './exercises';
-import { Exercise, ExerciseLog, Goal, Muscle, Profile, Routine, RoutineExercise, SetLog, Workout } from './types';
+import { Exercise, ExerciseLog, Feel, Goal, Muscle, Profile, Routine, RoutineExercise, SetLog, Workout } from './types';
 import { formatWeightUnit, fromShown, roundLoad, step, Units } from './units';
 
 // ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ export function schemeFor(re: Pick<RoutineExercise, 'sets' | 'repMin' | 'repMax'
 // ---------------------------------------------------------------------------
 // History
 
-export type Session = { date: string; sets: SetLog[]; repMin: number; repMax: number };
+export type Session = { date: string; sets: SetLog[]; repMin: number; repMax: number; feel?: Feel | null };
 
 /** Past sessions of an exercise (finished workouts, newest first). */
 export function exerciseHistory(workouts: Workout[], exerciseId: string): Session[] {
@@ -89,7 +89,7 @@ export function exerciseHistory(workouts: Workout[], exerciseId: string): Sessio
     .flatMap((w) =>
       w.exercises
         .filter((e) => e.exerciseId === exerciseId)
-        .map((e) => ({ date: w.date, sets: e.sets.filter((s) => s.done && !s.warmup && s.reps), repMin: e.repMin, repMax: e.repMax })),
+        .map((e) => ({ date: w.date, sets: e.sets.filter((s) => s.done && !s.warmup && s.reps), repMin: e.repMin, repMax: e.repMax, feel: e.feel ?? null })),
     )
     .filter((s) => s.sets.length);
 }
@@ -152,15 +152,20 @@ export function suggest(history: Session[], ex: Exercise | undefined, scheme: Sc
   if (last.sets.every((s) => !s.weight)) {
     const reps = last.sets.map((s) => s.reps ?? 0);
     const allTop = reps.every((r) => r >= repMax);
+    const add = last.feel === 'easy' ? 2 : last.feel === 'hard' ? 0 : 1;
     const targets = Array.from({ length: sets }, (_, i) => {
       const prev = reps[i] ?? reps[reps.length - 1] ?? repMin;
-      return { weight: null, reps: daysOff > 14 ? Math.max(1, prev - 2) : Math.max(repMin, prev + 1) };
+      return { weight: null, reps: daysOff > 14 ? Math.max(1, prev - 2) : Math.max(last.feel === 'hard' ? 1 : repMin, prev + add) };
     });
     return {
       targets,
       advice: daysOff > 14
         ? 'Back after a break: ease in a couple of reps under last time.'
-        : allTop
+        : last.feel === 'easy'
+          ? 'Felt easy last time, so two more reps per set. Try the harder version (⋯ menu) when this gets easy too.'
+          : last.feel === 'hard'
+            ? 'Felt tough last time: match those reps with good form before adding more.'
+            : allTop
           ? `You're past ${repMax} reps on every set. Keep adding reps, slow the lowering to 3 seconds, or hold a weight to make it harder.`
           : 'Beat last time by a rep on each set.',
       last: lastText,
@@ -181,14 +186,25 @@ export function suggest(history: Session[], ex: Exercise | undefined, scheme: Sc
     const nw = roundLoad(w * 0.9, equipment, units);
     return { targets: fill(nw, repMin), advice: `${daysOff} days since last time, so start about 10% lighter and work back up.`, last: lastText, kind: 'comeback' };
   }
-  if (enoughSets && minReps >= repMax) {
+  if (enoughSets && minReps >= repMax && last.feel === 'hard') {
+    return {
+      targets: fill(w, repMax),
+      advice: `You hit ${repMax} reps but it felt hard, so stay at ${formatWeightUnit(w, units)} until it feels solid. Then the weight goes up.`,
+      last: lastText,
+      kind: 'repeat',
+    };
+  }
+  if ((enoughSets && minReps >= repMax) || (last.feel === 'easy' && minReps >= repMin)) {
     // The smallest jump available (one dumbbell size / plate pair).
     const jump = fromShown(step(equipment, units), units);
     let nw = roundLoad(w + jump, equipment, units);
     if (nw <= w + 0.01) nw = w + jump;
     return {
       targets: fill(nw, repMin),
-      advice: `You got ${repMax} reps on every set last time, so go up to ${formatWeightUnit(nw, units)} and aim for ${repMin}+ reps.`,
+      advice:
+        minReps >= repMax
+          ? `You got ${repMax} reps on every set last time, so go up to ${formatWeightUnit(nw, units)} and aim for ${repMin}+ reps.`
+          : `Felt easy last time, so go up to ${formatWeightUnit(nw, units)} and aim for ${repMin}+ reps.`,
       last: lastText,
       kind: 'increase',
     };
@@ -205,12 +221,12 @@ export function suggest(history: Session[], ex: Exercise | undefined, scheme: Sc
   }
   // Below the range. Twice in a row at this weight -> lighten.
   const prev = history[1];
-  const prevStalled = prev && prev.sets.some((s) => s.weight === w) && Math.min(...prev.sets.filter((s) => s.weight === w).map((s) => s.reps ?? 0)) < repMin;
+  const prevStalled = last.feel === 'hard' || (!!prev && prev.sets.some((s) => s.weight === w) && Math.min(...prev.sets.filter((s) => s.weight === w).map((s) => s.reps ?? 0)) < repMin);
   if (prevStalled) {
     const nw = roundLoad(w * 0.9, equipment, units);
     return {
       targets: fill(nw, repMax),
-      advice: `Two sessions under ${repMin} reps at ${formatWeightUnit(w, units)}. Drop to ${formatWeightUnit(nw, units)}, own the full range, and build back up.`,
+      advice: `${last.feel === 'hard' ? 'Too hard last time' : 'Two sessions'} under ${repMin} reps at ${formatWeightUnit(w, units)}. Drop to ${formatWeightUnit(nw, units)}, own the full range, and build back up.`,
       last: lastText,
       kind: 'deload',
     };

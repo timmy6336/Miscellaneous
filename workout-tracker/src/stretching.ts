@@ -254,6 +254,6 @@ export function warmupFor(list: { exerciseId: string; sets: number }[], byId: Ma
 /** The cool-down for a finished workout (only the sets you did count). */
 export function cooldownFor(w: Workout, byId: Map<string, Exercise>, library: Exercise[], location: Location | null) {
   const m = workoutMuscles(w, byId);
-  const p = planStretches({ kind: 'post', muscles: m, minutes: cooldownMinutes(m), location }, library);
+  const p = planStretches({ kind: 'post', muscles: m, minutes: w.cooldownMin ?? cooldownMinutes(m), location }, library);
   return { items: p.items, name: p.title, kind: 'post' as const, workoutId: w.id, seconds: p.seconds };
 }

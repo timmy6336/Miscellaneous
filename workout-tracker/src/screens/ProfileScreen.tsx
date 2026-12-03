@@ -3,7 +3,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
-import { Button, Field, Sheet, Stepper } from '../components/ui';
+import { Button, Chip, Field, IconButton, Sheet } from '../components/ui';
+import { DAY } from '../dates';
+import { MINUTE_OPTIONS, starterStage } from '../habits';
+import { askPermission } from '../notify';
 import { Segmented } from '../components/visual';
 import { useStore } from '../store';
 import { makeBackup, readBackup } from '../storage';
@@ -37,6 +40,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
   const [backup, setBackup] = useState('');
 
   const set = (patch: Partial<Profile>) => store.setProfile({ ...profile, ...patch });
+  const stage = starterStage(settings.starter, today);
 
   // Body fields save as you type when valid.
   const commit = (next: typeof f, units = profile.units) => {
@@ -106,9 +110,64 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             { value: 'advanced', label: 'Advanced' },
           ]}
         />
+      </Card>
+
+      <Card t={t} title="Plan & reminders" icon="calendar-outline">
+        <Text style={[styles.label, { color: t.muted }]}>TRAINING DAYS</Text>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+            const on = settings.planDays.includes(d);
+            return (
+              <Pressable
+                key={d}
+                onPress={() => {
+                  const planDays = on ? settings.planDays.filter((x) => x !== d) : [...settings.planDays, d];
+                  if (!planDays.length) return;
+                  updateSettings({ planDays });
+                  set({ daysPerWeek: planDays.length });
+                }}
+                style={[styles.day, { backgroundColor: on ? t.accent : t.inputBg }]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={DAY[d]}
+              >
+                <Text style={{ color: on ? '#fff' : t.text, fontWeight: '700' }}>{DAY[d].slice(0, 2)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>Miss one and the week reshuffles onto your free days.</Text>
+        <Text style={[styles.label, { color: t.muted, marginTop: 14 }]}>USUAL SESSION LENGTH</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {[...MINUTE_OPTIONS, 0].map((m) => (
+            <Chip key={m} t={t} label={m ? `${m} min` : 'Full routine'} on={settings.sessionMinutes === m} onPress={() => updateSettings({ sessionMinutes: m })} />
+          ))}
+        </View>
+        <View style={[styles.row, { marginTop: 16 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>Workout reminders</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>On training days, plus a gentle nudge the day after a miss</Text>
+          </View>
+          <Switch value={settings.reminders} onValueChange={async (on) => updateSettings({ reminders: on ? await askPermission() : false })} trackColor={{ true: t.accent }} />
+        </View>
+        {settings.reminders && <TimeField t={t} value={settings.reminderTime} onChange={(reminderTime) => updateSettings({ reminderTime })} />}
         <View style={[styles.row, { marginTop: 14 }]}>
-          <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>Workouts per week</Text>
-          <Stepper t={t} value={profile.daysPerWeek} onChange={(daysPerWeek) => set({ daysPerWeek })} min={1} max={7} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>Daily 2-minute stretch</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>Tap the reminder and it starts. Counts as showing up.</Text>
+          </View>
+          <Switch value={settings.stretchReminder} onValueChange={async (on) => updateSettings({ stretchReminder: on ? await askPermission() : false })} trackColor={{ true: t.accent }} />
+        </View>
+        {settings.stretchReminder && <TimeField t={t} value={settings.stretchTime} onChange={(stretchTime) => updateSettings({ stretchTime })} />}
+        {(settings.reminders || settings.stretchReminder) && <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>If reminders don’t arrive, allow notifications for Rep Log in your phone’s settings.</Text>}
+        <View style={[styles.row, { marginTop: 14 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>4-week starter plan</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>
+              {stage && !stage.finished ? `Week ${stage.week} of 4: ${stage.sessions} × ${stage.minutes} min full body` : stage?.finished ? 'Finished. Nice work!' : 'Short full-body sessions that build up gradually. Great for getting started.'}
+            </Text>
+          </View>
+          <Switch value={!!settings.starter && !stage?.finished} onValueChange={(on) => updateSettings({ starter: on ? { startedOn: today } : null })} trackColor={{ true: t.good }} />
         </View>
       </Card>
 
@@ -257,5 +316,24 @@ const styles = StyleSheet.create({
   goal: { width: '48.5%', borderWidth: 1.5, borderRadius: 14, padding: 10 },
   label: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  day: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   calc: { borderRadius: 12, padding: 12, marginTop: 4 },
 });
+
+/** "5:30 PM" with 15-minute steps. */
+function TimeField({ t, value, onChange }: { t: Theme; value: string; onChange: (v: string) => void }) {
+  const [h, m] = value.split(':').map(Number);
+  const total = h * 60 + m;
+  const shift = (d: number) => {
+    const n = (total + d + 1440) % 1440;
+    onChange(`${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`);
+  };
+  const label = `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  return (
+    <View style={[styles.row, { marginTop: 6, justifyContent: 'flex-end' }]}>
+      <IconButton t={t} icon="remove-circle-outline" label="Earlier" color={t.accent} size={26} onPress={() => shift(-15)} />
+      <Text style={{ color: t.text, fontWeight: '800', fontSize: 16, minWidth: 84, textAlign: 'center' }}>{label}</Text>
+      <IconButton t={t} icon="add-circle-outline" label="Later" color={t.accent} size={26} onPress={() => shift(15)} />
+    </View>
+  );
+}

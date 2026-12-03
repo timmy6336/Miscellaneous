@@ -15,7 +15,8 @@ import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
 import { activeMinutes, newRecords, volumeOf, workoutCalories } from '../training';
 import { shadow, Theme } from '../theme';
-import { Exercise, ExerciseLog, newId, SetLog, Workout } from '../types';
+import { activeDays, consistency, effectivePlanDays, sessionPlan, variations } from '../habits';
+import { Exercise, ExerciseLog, Feel, newId, SetLog, Workout } from '../types';
 import { formatVolume, formatWeight, fromShown, unitLabel } from '../units';
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -32,6 +33,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
   const [rest, setRest] = useState<{ endsAt: number; total: number; label: string } | null>(null);
   const [picker, setPicker] = useState<null | { mode: 'add' } | { mode: 'swap'; logId: string }>(null);
   const [menu, setMenu] = useState<ExerciseLog | null>(null);
+  const [vary, setVary] = useState<{ log: ExerciseLog; dir: 'easier' | 'harder' } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const rang = useRef(false);
   const ctx = { workouts, goal: profile.goal, units: u, today, location };
@@ -39,7 +41,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
   // Worked out once per set of exercises, not on every timer tick.
   const exerciseKey = w.exercises.map((e) => `${e.exerciseId}:${e.sets.length}`).join(',');
   const autoWarmup = useMemo(
-    () => warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, library, location),
+    () => warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, library, location, w.plannedMin ? sessionPlan(w.plannedMin, profile.goal).warmMin : 6),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [exerciseKey, byId, library, location],
   );
@@ -229,6 +231,34 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
                 <Ionicons name="add" size={18} color={t.accent} />
                 <Text style={{ color: t.accent, fontWeight: '700' }}>Add set</Text>
               </Pressable>
+              {e.sets.length > 0 && e.sets.every((s) => s.done) && (
+                <View style={[styles.feelBox, { backgroundColor: t.inputBg }]}>
+                  <Text style={{ color: t.muted, fontSize: 12.5, fontWeight: '700' }}>How did that feel? Next time adjusts to it.</Text>
+                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                    {FEELS.map((f) => {
+                      const on = e.feel === f.key;
+                      return (
+                        <Pressable
+                          key={f.key}
+                          onPress={() => updateLog(e.id, (x) => ({ ...x, feel: on ? null : f.key }))}
+                          style={[styles.feel, { backgroundColor: on ? t.accent : t.card }]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: on }}
+                          accessibilityLabel={f.label}
+                        >
+                          <Text style={{ fontSize: 16 }}>{f.emoji}</Text>
+                          <Text style={{ color: on ? '#fff' : t.text, fontWeight: '700', fontSize: 12.5 }}>{f.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {e.feel && e.feel !== 'right' && (
+                    <Pressable onPress={() => setVary({ log: e, dir: e.feel === 'easy' ? 'harder' : 'easier' })} hitSlop={6}>
+                      <Text style={{ color: t.accent, fontSize: 12.5, fontWeight: '700', marginTop: 6 }}>{e.feel === 'easy' ? 'See harder versions ›' : 'See easier versions ›'}</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
             </View>
           );
         })}
@@ -279,6 +309,8 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
           <View>
             <MenuItem t={t} icon="information-circle-outline" label="How to do it" onPress={() => (setMenu(null), onOpenExercise(menu.exerciseId))} />
             <MenuItem t={t} icon="swap-horizontal" label="Swap for another exercise" onPress={() => (setMenu(null), setPicker({ mode: 'swap', logId: menu.id }))} />
+            <MenuItem t={t} icon="trending-down" label="Easier version" onPress={() => (setMenu(null), setVary({ log: menu, dir: 'easier' }))} />
+            <MenuItem t={t} icon="trending-up" label="Harder version" onPress={() => (setMenu(null), setVary({ log: menu, dir: 'harder' }))} />
             <MenuItem
               t={t}
               icon="arrow-up"
@@ -296,6 +328,34 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
             <MenuItem t={t} icon="trash-outline" label="Remove from this workout" color={t.error} onPress={() => (save({ ...w, exercises: w.exercises.filter((x) => x.id !== menu.id) }), setMenu(null))} />
           </View>
         )}
+      </Sheet>
+
+      <Sheet t={t} visible={!!vary} onClose={() => setVary(null)} title={vary ? `${vary.dir === 'easier' ? 'Easier' : 'Harder'} than ${vary.log.name}` : ''}>
+        {vary &&
+          (() => {
+            const cur = byId.get(vary.log.exerciseId);
+            const list = cur ? variations(cur, vary.dir, library, location, 5) : [];
+            const started = vary.log.sets.some((s) => s.done);
+            if (!list.length) return <Text style={{ color: t.muted, paddingVertical: 12 }}>No {vary.dir} version found{location ? ` with the equipment at ${location.name}` : ''}. {vary.dir === 'easier' ? 'Go lighter or do fewer reps.' : 'Slow the lowering to 3 seconds or pause at the bottom.'}</Text>;
+            return (
+              <View>
+                {started && <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 6 }}>Picking one adds it as a new exercise; what you’ve done is kept.</Text>}
+                {list.map((x) => (
+                  <MenuItem
+                    key={x.id}
+                    t={t}
+                    icon={vary.dir === 'easier' ? 'trending-down' : 'trending-up'}
+                    label={`${x.name}${x.level !== cur?.level ? ` · ${x.level}` : ''}`}
+                    onPress={() => {
+                      if (started) save({ ...w, exercises: [...w.exercises, exerciseLog(null, x, ctx)] });
+                      else save(swapExercise(w, vary.log.id, x, ctx));
+                      setVary(null);
+                    }}
+                  />
+                ))}
+              </View>
+            );
+          })()}
       </Sheet>
 
       <FinishSheet
@@ -377,6 +437,8 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
   const vol = kept.reduce((a, e) => a + volumeOf(e.sets), 0);
   const sets = kept.reduce((a, e) => a + e.sets.length, 0);
   const skipped = w.exercises.length - kept.length;
+  // Streak including this session.
+  const cons = consistency(activeDays([...workouts.filter((x) => x.id !== w.id), draft], store.stretchLogs), effectivePlanDays(store.settings, today).length, today);
 
   const finish = () => {
     if (!kept.length) {
@@ -408,6 +470,12 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
           ))}
         </View>
       )}
+      <View style={[styles.streak, { backgroundColor: t.goodSoft }]}>
+        <Text style={{ fontSize: 22 }}>{cons.today ? '🎉' : '🔥'}</Text>
+        <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>
+          {cons.today ?? `Day ${cons.days} of showing up.`} {cons.streak > 0 ? `${cons.streak}-week streak.` : `${cons.thisWeek} of ${cons.target} this week.`}
+        </Text>
+      </View>
       {skipped > 0 && <Text style={{ color: t.muted, marginBottom: 8 }}>{skipped} exercise{skipped > 1 ? 's' : ''} with no sets ticked won’t be saved.</Text>}
       <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6 }}>HOW HARD WAS IT?</Text>
       <View style={{ flexDirection: 'row', gap: 4, marginBottom: 12 }}>
@@ -426,6 +494,12 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
     </Sheet>
   );
 }
+
+const FEELS: { key: Feel; emoji: string; label: string }[] = [
+  { key: 'easy', emoji: '😌', label: 'Too easy' },
+  { key: 'right', emoji: '👍', label: 'Just right' },
+  { key: 'hard', emoji: '😮‍💨', label: 'Too hard' },
+];
 
 function Stat({ t, label, value }: { t: Theme; label: string; value: string }) {
   return (
@@ -472,4 +546,7 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', marginBottom: 10 },
   prBox: { borderRadius: 14, padding: 12, marginBottom: 12 },
   effort: { flex: 1, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  feelBox: { borderRadius: 12, padding: 10, marginTop: 6 },
+  feel: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 10, paddingVertical: 8 },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12, marginBottom: 12 },
 });

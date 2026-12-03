@@ -13,6 +13,7 @@ import { useStore } from '../store';
 import { formatDuration, KIND_LABEL, StretchItem, StretchKind, totalSeconds, TRANSITION } from '../stretching';
 import { shadow } from '../theme';
 import { newId } from '../types';
+import { activeDays, consistency, effectivePlanDays } from '../habits';
 
 type Phase = 'ready' | 'go' | 'switch';
 type Step = { item: number; side: 1 | 2; phase: Phase; seconds: number };
@@ -33,7 +34,7 @@ function stepsOf(items: StretchItem[]): Step[] {
 
 export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items: StretchItem[]; name: string; kind: StretchKind; workoutId?: string | null; onClose: () => void }) {
   useKeepAwake();
-  const { t, byId, today, addStretchLog } = useStore();
+  const { t, byId, today, addStretchLog, workouts, stretchLogs, settings } = useStore();
   const insets = useSafeAreaInsets();
   const steps = useMemo(() => stepsOf(items), [items]);
   const [i, setI] = useState(0);
@@ -95,6 +96,7 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
 
   if (done) {
     const completed = completedRef.current;
+    const cons = kind !== 'pre' && completed > 0 ? consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today) : null;
     return (
       <View style={[styles.center, { backgroundColor: t.bg, paddingBottom: insets.bottom }]}>
         <Text style={{ fontSize: 64 }}>{KIND_LABEL[kind].emoji}</Text>
@@ -103,6 +105,12 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
           {completed} of {items.length} stretches · {formatDuration(Math.round((Date.now() - started.current) / 1000))}
           {kind === 'pre' ? '\nTime to lift.' : ''}
         </Text>
+        {cons && (
+          <Text style={{ color: t.good, fontWeight: '700', marginTop: 14, textAlign: 'center' }}>
+            {cons.today ? `🎉 ${cons.today}` : `🔥 Day ${cons.days} of showing up`}
+            {cons.streak > 0 ? ` · ${cons.streak}-week streak` : ''}
+          </Text>
+        )}
         <Button t={t} icon="checkmark" label={kind === 'pre' ? 'Start lifting' : 'Done'} onPress={onClose} style={{ marginTop: 24, alignSelf: 'stretch', marginHorizontal: 32 }} />
       </View>
     );

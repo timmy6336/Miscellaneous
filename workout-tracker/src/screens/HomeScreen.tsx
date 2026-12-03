@@ -1,10 +1,12 @@
 // Home: what to train today, muscle recovery, this week.
 
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Bar } from '../components/visual';
-import { addDays, daysBetween, fromKey } from '../dates';
+import { addDays, DAY, daysBetween, fromKey } from '../dates';
+import { activeDays, consistency, effectivePlanDays, MINUTE_OPTIONS, StarterStage, starterStage, WeekPlan, weekPlan } from '../habits';
+import { TodaySession, todaySession } from '../todayPlan';
 import { isAvailable } from '../equipment';
 import { BuildParams } from './StretchBuilder';
 import { MUSCLE_LABEL } from '../exercises';
@@ -19,9 +21,40 @@ const greeting = () => {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, onEquipment, onStretch }: { onStart: (r: Routine | null) => void; onResume: () => void; onRoutines: () => void; onProfile: () => void; onBuild: () => void; onEquipment: () => void; onStretch: (p: BuildParams) => void }) {
-  const { t, routines, workouts, byId, today, profile, active, location, stretchLogs } = useStore();
+type StartOpts = { warmup?: boolean; warmMin?: number; coolMin?: number | null; plannedMin?: number | null };
+
+export function HomeScreen({
+  onStart,
+  onQuickStretch,
+  onResume,
+  onRoutines,
+  onProfile,
+  onBuild,
+  onEquipment,
+  onStretch,
+}: {
+  onStart: (r: Routine | null, opts?: StartOpts) => void;
+  onQuickStretch: (minutes: number) => void;
+  onResume: () => void;
+  onRoutines: () => void;
+  onProfile: () => void;
+  onBuild: () => void;
+  onEquipment: () => void;
+  onStretch: (p: BuildParams) => void;
+}) {
+  const { t, routines, workouts, byId, library, today, profile, active, location, stretchLogs, settings, updateSettings } = useStore();
   const now = Date.now();
+  const [minutes, setMinutes] = useState(settings.sessionMinutes);
+  const [seed, setSeed] = useState(1);
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
+  const plan = useMemo(() => weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince), [settings, active_, today]);
+  const cons = useMemo(() => consistency(active_, plan.target, today), [active_, plan.target, today]);
+  const stage = starterStage(settings.starter, today);
+  const session = useMemo(
+    () => todaySession({ routines, workouts, byId, library, today, now: Date.now(), profile, settings, location, minutes, seed }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routines, workouts, byId, library, today, profile, settings.starter, location, minutes, seed],
+  );
   const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
   const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
   const finished = workouts.filter((w) => w.endedAt);
@@ -70,32 +103,44 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, 
             <Ionicons name="play" size={18} color={t.energy} />
           </View>
         </Pressable>
-      ) : routines.length === 0 ? (
-        <View style={[styles.hero, { backgroundColor: t.accent }, shadow(t, 2)]}>
-          <Text style={styles.heroKicker}>GET STARTED</Text>
-          <Text style={styles.heroTitle}>Add your routines</Text>
-          <Text style={styles.heroSub}>Paste your plan as text (or load the sample 4-day dumbbell plan) and every exercise comes with instructions, muscles and photos.</Text>
-          <Pressable onPress={onRoutines} style={styles.heroBtn}>
-            <Text style={{ color: t.accent, fontWeight: '800', fontSize: 16 }}>Set up routines</Text>
-            <Ionicons name="arrow-forward" size={18} color={t.accent} />
-          </Pressable>
-        </View>
       ) : (
-        <View style={[styles.hero, { backgroundColor: rec.rest ? t.good : t.accent }, shadow(t, 2)]}>
-          <Text style={styles.heroKicker}>{rec.rest ? 'SUGGESTED: REST DAY' : 'SUGGESTED FOR TODAY'}</Text>
-          <Text style={styles.heroTitle}>{rec.rest ? 'Recover 🌿' : rec.routine!.name}</Text>
-          <Text style={styles.heroSub}>{rec.headline}</Text>
-          {!rec.rest && rec.routine && (
-            <Text style={[styles.heroSub, { marginTop: 4 }]} numberOfLines={2}>
-              {rec.routine.exercises.map((e) => e.name).join(' · ')}
-            </Text>
-          )}
-          <Pressable onPress={() => onStart(rec.rest ? best?.routine ?? null : rec.routine)} style={styles.heroBtn}>
-            <Text style={{ color: rec.rest ? t.good : t.accent, fontWeight: '800', fontSize: 16 }}>{rec.rest ? `Train anyway: ${best?.routine.name ?? 'workout'}` : 'Start workout'}</Text>
-            <Ionicons name="play" size={18} color={rec.rest ? t.good : t.accent} />
+        <TodayCard
+          t={t}
+          session={session}
+          minutes={minutes}
+          setMinutes={(m) => (setMinutes(m), updateSettings({ sessionMinutes: m }))}
+          plan={plan}
+          today={today}
+          stage={stage}
+          trainedToday={active_.get(today) === 'workout'}
+          hasRoutines={routines.length > 0}
+          onStart={() => onStart(session.routine, { warmup: true, warmMin: session.warmMin, coolMin: session.coolMin, plannedMin: session.asked || null })}
+          onShuffle={() => setSeed((x) => x + 1)}
+          onCustomise={onBuild}
+          onStretch={() => onQuickStretch(5)}
+          onRoutines={onRoutines}
+        />
+      )}
+
+      {!!cons.today && (
+        <View style={[styles.milestone, { backgroundColor: t.energySoft }]}>
+          <Text style={{ fontSize: 28 }}>🎉</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>{cons.today}</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>Consistency is what changes things. Keep it up.</Text>
+          </View>
+          <Pressable
+            onPress={() => Share.share({ message: `${cons.today} ${cons.streak > 1 ? `${cons.streak}-week streak. ` : ''}Tracking it with Rep Log 💪` }).catch(() => {})}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+          >
+            <Ionicons name="share-social-outline" size={22} color={t.energy} />
           </Pressable>
         </View>
       )}
+
+      <WeekCard t={t} plan={plan} cons={cons} stage={stage} today={today} names={new Map(finished.filter((w) => w.date >= weekStart).map((w) => [w.date, w.name]))} kcal={weekKcal} onPlan={onProfile} />
 
       {(() => {
         const last = workouts.filter((w) => w.endedAt && w.date === today).sort((a, b) => b.startedAt - a.startedAt)[0];
@@ -189,29 +234,6 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, 
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
-        <Text style={[styles.cardTitle, { color: t.text }]}>This week</Text>
-        <View style={styles.weekRow}>
-          {Array.from({ length: 7 }, (_, i) => {
-            const d = addDays(weekStart, i);
-            const done = finished.filter((w) => w.date === d);
-            return (
-              <View key={d} style={{ alignItems: 'center', flex: 1, gap: 4 }}>
-                <Text style={{ color: d === today ? t.accent : t.muted, fontSize: 12, fontWeight: d === today ? '800' : '500' }}>{'MTWTFSS'[i]}</Text>
-                <View style={[styles.weekDot, { backgroundColor: done.length ? routineColor(done[0].name) : d === today ? t.accentSoft : t.inputBg }]}>
-                  {done.length > 0 && <Ionicons name="checkmark" size={16} color="#fff" />}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-        <View style={styles.stats}>
-          <Stat t={t} value={`${week.length}/${profile.daysPerWeek}`} label="workouts" />
-          <Stat t={t} value={formatVolume(weekVol, u)} label={`${unitLabel(u)} lifted`} />
-          <Stat t={t} value={weekKcal ? `~${weekKcal}` : '—'} label="kcal burned" />
-        </View>
-      </View>
-
       {profileIncomplete && (
         <Pressable onPress={onProfile} style={[styles.tip, { backgroundColor: t.warnSoft }]}>
           <Ionicons name="person-circle-outline" size={22} color={t.warn} />
@@ -225,6 +247,172 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, 
         </View>
       )}
     </ScrollView>
+  );
+}
+
+function TodayCard({
+  t,
+  session,
+  minutes,
+  setMinutes,
+  plan,
+  today,
+  stage,
+  trainedToday,
+  hasRoutines,
+  onStart,
+  onShuffle,
+  onCustomise,
+  onStretch,
+  onRoutines,
+}: {
+  t: Theme;
+  session: TodaySession;
+  minutes: number;
+  setMinutes: (m: number) => void;
+  plan: WeekPlan;
+  today: string;
+  stage: StarterStage | null;
+  trainedToday: boolean;
+  hasRoutines: boolean;
+  onStart: () => void;
+  onShuffle: () => void;
+  onCustomise: () => void;
+  onStretch: () => void;
+  onRoutines: () => void;
+}) {
+  const todayStatus = plan.days.find((d) => d.date === today)?.status;
+  const rest = hasRoutines && session.rec.rest && !trainedToday;
+  const starter = stage && !stage.finished;
+  const kicker = trainedToday
+    ? 'DONE TODAY ✓ · BONUS SESSION?'
+    : starter
+      ? `STARTER PLAN · WEEK ${stage!.week} OF 4`
+      : rest
+        ? 'REST DAY SUGGESTED · OPTIONAL'
+        : todayStatus === 'moved'
+          ? 'MAKE-UP SESSION · NEVER MISS TWICE'
+          : todayStatus === 'planned'
+            ? 'TODAY’S WORKOUT'
+            : 'OFF DAY · BONUS SESSION?';
+  const bg = trainedToday || rest ? t.good : t.accent;
+  const n = session.routine.exercises.length;
+  const [bonus, setBonus] = useState(false);
+  if (trainedToday && !bonus)
+    return (
+      <View style={[styles.hero, { backgroundColor: t.good }, shadow(t, 2)]}>
+        <Text style={styles.heroKicker}>DONE TODAY ✓</Text>
+        <Text style={styles.heroTitle}>Nice work 🎉</Text>
+        <Text style={styles.heroSub}>
+          {plan.remaining ? `${plan.done} of ${plan.target} this week. ` : 'Week complete. '}Recover, eat some protein and sleep well. That’s where the progress happens.
+        </Text>
+        <View style={styles.heroLinks}>
+          <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+            <Text style={{ fontSize: 13 }}>🧘</Text>
+            <Text style={styles.heroLinkText}>Stretch 5 min</Text>
+          </Pressable>
+          <Pressable onPress={() => setBonus(true)} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+            <Ionicons name="add-circle-outline" size={15} color="#fff" />
+            <Text style={styles.heroLinkText}>Bonus session</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  // With a routine, only offer times shorter than the routine itself.
+  const options = [...MINUTE_OPTIONS.filter((m) => session.full == null || m < session.full - 3).map((m) => ({ m, label: `${m}` })), ...(session.full != null || (hasRoutines && session.source === 'routine') ? [{ m: 0, label: `Full${session.full ? ` · ${session.full}` : ''}` }] : [])];
+  return (
+    <View style={[styles.hero, { backgroundColor: bg }, shadow(t, 2)]}>
+      <Text style={styles.heroKicker}>{kicker}</Text>
+      <Text style={styles.heroTitle}>{session.title}</Text>
+      {rest && <Text style={styles.heroSub}>{session.rec.headline} Here’s something light if you still want to move.</Text>}
+      {starter && !rest && <Text style={styles.heroSub}>{stage!.focus}</Text>}
+      <View style={styles.minRow} accessibilityRole="radiogroup" accessibilityLabel="Minutes you have">
+        <Ionicons name="time-outline" size={16} color="rgba(255,255,255,0.85)" />
+        {options.map((o) => {
+          const on = o.m === minutes || (o.m === 0 && minutes === 0);
+          return (
+            <Pressable key={o.m} onPress={() => setMinutes(o.m)} style={[styles.minChip, on && { backgroundColor: '#fff' }]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={o.m ? `${o.m} minutes` : 'Full routine'}>
+              <Text style={{ color: on ? bg : '#fff', fontWeight: '800', fontSize: 13 }}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[styles.heroSub, { marginTop: 8 }]}>
+        About {session.minutes} min: warm-up, {n} exercise{n === 1 ? '' : 's'}, cool-down
+      </Text>
+      <Text style={[styles.heroSub, { marginTop: 2, opacity: 0.85 }]} numberOfLines={2}>
+        {session.routine.exercises.map((e) => e.name).join(' · ')}
+      </Text>
+      <Pressable onPress={onStart} disabled={!n} style={[styles.heroBtn, !n && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Start today's session">
+        <Ionicons name="play" size={18} color={bg} />
+        <Text style={{ color: bg, fontWeight: '800', fontSize: 16 }}>Start · {session.minutes} min</Text>
+      </Pressable>
+      <View style={styles.heroLinks}>
+        {session.source !== 'routine' && (
+          <Pressable onPress={onShuffle} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+            <Ionicons name="shuffle" size={15} color="#fff" />
+            <Text style={styles.heroLinkText}>Shuffle</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={hasRoutines && session.source === 'routine' ? onRoutines : onCustomise} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+          <Ionicons name="options-outline" size={15} color="#fff" />
+          <Text style={styles.heroLinkText}>{hasRoutines && session.source === 'routine' ? 'Other routine' : 'Customise'}</Text>
+        </Pressable>
+        <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+          <Text style={{ fontSize: 13 }}>🧘</Text>
+          <Text style={styles.heroLinkText}>Just stretch 5 min</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function WeekCard({ t, plan, cons, stage, today, names, kcal, onPlan }: { t: Theme; plan: WeekPlan; cons: ReturnType<typeof consistency>; stage: StarterStage | null; today: string; names: Map<string, string>; kcal: number; onPlan: () => void }) {
+  const moved = plan.days.filter((d) => d.status === 'moved');
+  const missed = plan.days.filter((d) => d.status === 'missed');
+  const note =
+    plan.remaining === 0
+      ? `${plan.target === 1 ? 'Done' : `All ${plan.target} done`} this week. Anything more is a bonus.`
+      : moved.length && missed.length
+        ? `Missed ${missed.map((d) => DAY[fromKey(d.date).getDay()]).join(', ')}? No problem: moved to ${moved.map((d) => (d.date === today ? 'today' : DAY[fromKey(d.date).getDay()])).join(' and ')}.`
+        : `${plan.done} of ${plan.target} done · ${plan.remaining} to go`;
+  return (
+    <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[styles.cardTitle, { color: t.text, flex: 1 }]}>{stage && !stage.finished ? `Starter week ${stage.week} of 4` : 'This week'}</Text>
+        <Pressable onPress={onPlan} hitSlop={8} accessibilityRole="button">
+          <Text style={{ color: t.accent, fontWeight: '700', fontSize: 13 }}>Edit plan</Text>
+        </Pressable>
+      </View>
+      <View style={styles.weekRow}>
+        {plan.days.map((d, i) => {
+          const isToday = d.date === today;
+          const bg = d.status === 'done' ? routineColor(names.get(d.date) ?? 'W') : d.status === 'stretch' ? t.goodSoft : d.status === 'planned' || d.status === 'moved' ? t.accentSoft : t.inputBg;
+          return (
+            <View key={d.date} style={{ alignItems: 'center', flex: 1, gap: 4 }} accessibilityLabel={`${DAY[fromKey(d.date).getDay()]}: ${d.status}`}>
+              <Text style={{ color: isToday ? t.accent : t.muted, fontSize: 12, fontWeight: isToday ? '800' : '500' }}>{'MTWTFSS'[i]}</Text>
+              <View style={[styles.weekDot, { backgroundColor: bg }, (d.status === 'moved' || isToday) && { borderWidth: 2, borderColor: t.accent, borderStyle: d.status === 'moved' ? 'dashed' : 'solid' }]}>
+                {d.status === 'done' && <Ionicons name="checkmark" size={16} color="#fff" />}
+                {d.status === 'stretch' && <Text style={{ fontSize: 12 }}>🧘</Text>}
+                {(d.status === 'planned' || d.status === 'moved') && <Ionicons name="barbell-outline" size={14} color={t.accent} />}
+                {d.status === 'missed' && <View style={{ width: 8, height: 2, backgroundColor: t.faint, borderRadius: 1 }} />}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={{ color: t.muted, fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>{note}</Text>
+      <View style={styles.stats}>
+        <Stat t={t} value={cons.streak ? `🔥 ${cons.streak}` : '—'} label={cons.streak === 1 ? 'week streak' : 'week streak'} />
+        <Stat t={t} value={String(cons.days)} label="days showed up" />
+        <Stat t={t} value={kcal ? `~${kcal}` : '—'} label="kcal this week" />
+      </View>
+      {cons.nextDays != null && (
+        <Text style={{ color: t.faint, fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+          {cons.nextDays - cons.days} more day{cons.nextDays - cons.days === 1 ? '' : 's'} to your {cons.nextDays}-day milestone{cons.best > cons.streak ? ` · best streak ${cons.best} weeks` : ''}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -260,4 +448,10 @@ const styles = StyleSheet.create({
   weekDot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', marginTop: 16 },
   tip: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 14, padding: 12, marginTop: 14 },
+  minRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  minChip: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' },
+  heroLinks: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 18, marginTop: 12 },
+  heroLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  heroLinkText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  milestone: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 14, marginTop: 16 },
 });

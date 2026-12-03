@@ -99,7 +99,11 @@ export type ExerciseLog = {
   group: string | null;
   /** Why these targets were suggested. */
   advice?: string | null;
+  /** How it felt, instead of typing numbers: shapes next time's targets. */
+  feel?: Feel | null;
 };
+
+export type Feel = 'easy' | 'right' | 'hard';
 
 export type Workout = {
   id: string;
@@ -117,6 +121,9 @@ export type Workout = {
   kcal?: number | null;
   /** How hard it felt, 1-10. */
   effort?: number | null;
+  /** Minutes you said you had ("Train now"), and the cool-down length planned for it. */
+  plannedMin?: number | null;
+  cooldownMin?: number | null;
 };
 
 export type Goal = 'fat_loss' | 'muscle' | 'strength' | 'maintain' | 'endurance';
@@ -151,6 +158,22 @@ export type Settings = {
   /** Workout builder preferences. */
   genCount: number;
   genFocus: Focus;
+  /** First-run questions answered. */
+  onboarded: boolean;
+  /** Minutes you usually have ("Train now"); 0 = a routine's full length. */
+  sessionMinutes: number;
+  /** Days you plan to train, 0 = Sunday … 6 = Saturday. */
+  planDays: number[];
+  /** Workout reminders on planned days, at "HH:MM". */
+  reminders: boolean;
+  reminderTime: string;
+  /** A short daily stretch reminder. */
+  stretchReminder: boolean;
+  stretchTime: string;
+  /** When the plan started (days before it don't count as missed). */
+  planSince: string | null;
+  /** The 4-week starter path, if you're on it. */
+  starter: { startedOn: string } | null;
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

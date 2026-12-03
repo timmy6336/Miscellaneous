@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BuildScreen } from './src/screens/BuildScreen';
@@ -18,7 +18,11 @@ import { StretchBuilder, BuildParams } from './src/screens/StretchBuilder';
 import { StretchPlayer } from './src/screens/StretchPlayer';
 import { StretchSession } from './src/screens/WorkoutScreen';
 import { startWorkout } from './src/session';
-import { warmupFor } from './src/stretching';
+import { activeDays, effectivePlanDays, upcomingReminders } from './src/habits';
+import { clearLastResponse, scheduleReminders, useLastNotificationResponse } from './src/notify';
+import { Onboarding } from './src/screens/Onboarding';
+import { planStretches, warmupFor } from './src/stretching';
+import { todaySession } from './src/todayPlan';
 import { StoreProvider, useStore } from './src/store';
 import { Theme } from './src/theme';
 import { Routine } from './src/types';
@@ -60,7 +64,13 @@ function Main() {
   const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   const openExercise = (id: string) => push({ name: 'exercise', id });
 
-  const start = (routine: Routine | null, opts: { warmup?: boolean } = {}) => {
+  /** A short general stretch (the daily reminder, or "just stretch" on a busy day). */
+  const quickStretch = (minutes: number) => {
+    const p = planStretches({ kind: 'mobility', muscles: new Map(), minutes, location: store.location, seed: Number(store.today.replace(/-/g, '')) }, store.library);
+    push({ name: 'stretchPlay', session: { items: p.items, name: `${minutes}-minute stretch`, kind: 'mobility' } });
+  };
+
+  const start = (routine: Routine | null, opts: { warmup?: boolean; warmMin?: number; coolMin?: number | null; plannedMin?: number | null } = {}) => {
     if (active) {
       Alert.alert('A workout is already running', `Finish or discard “${active.name}” first.`, [
         { text: 'Cancel', style: 'cancel' },
@@ -68,7 +78,7 @@ function Main() {
       ]);
       return;
     }
-    const w = startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location });
+    const w = { ...startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location }), plannedMin: opts.plannedMin ?? null, cooldownMin: opts.coolMin ?? null };
     store.upsertWorkout(w);
     // Warm up for exactly these exercises first (a linked saved warm-up wins); closing it lands in the workout.
     const saved = routine?.warmupId && routine.warmupId !== 'none' ? store.stretches.find((s) => s.id === routine.warmupId) : null;
@@ -76,10 +86,46 @@ function Main() {
       ? null
       : saved
         ? { items: saved.items, name: saved.name, kind: 'pre', workoutId: w.id }
-        : { ...warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, store.library, store.location), workoutId: w.id };
+        : { ...warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, store.library, store.location, opts.warmMin ?? 6), workoutId: w.id };
     // Starting from the builder replaces it with the workout.
     setStack((s) => [...s.filter((r) => r.name !== 'build'), { name: 'workout' }, ...(warm ? [{ name: 'stretchPlay' as const, session: warm }] : [])]);
   };
+
+  // Keep reminders in step with the plan and what you've done.
+  const { settings, stretchLogs, today, routines, profile } = store;
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
+  const reminderKey = JSON.stringify([settings.reminders, settings.reminderTime, settings.stretchReminder, settings.stretchTime, settings.planDays, settings.starter, settings.sessionMinutes, today, [...active_.keys()].filter((d) => d >= today.slice(0, 8))]);
+  useEffect(() => {
+    if (!settings.onboarded) return;
+    const id = setTimeout(() => {
+      let todayLabel: string | undefined;
+      try {
+        const s = todaySession({ routines, workouts, byId, library: store.library, today, now: Date.now(), profile, settings, location: store.location, minutes: settings.sessionMinutes });
+        todayLabel = `${s.title} · about ${s.minutes} min`;
+      } catch {}
+      scheduleReminders(upcomingReminders({ settings, active: active_, today, now: new Date(), todayLabel }));
+    }, 1500);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reminderKey, settings.onboarded]);
+
+  // Tapping a reminder: stretch reminders start the stretch; workout ones open Train.
+  const response = useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!response || !settings.onboarded) return;
+    const id = response.notification.request.identifier + response.notification.date;
+    if (handled.current === id) return;
+    handled.current = id;
+    clearLastResponse();
+    const action = (response.notification.request.content.data as { action?: string } | undefined)?.action;
+    setTab('home');
+    if (action === 'stretch') {
+      setStack([]);
+      quickStretch(2);
+    } else if (action === 'train') setStack(active ? [{ name: 'workout' }] : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [response, settings.onboarded]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -99,6 +145,21 @@ function Main() {
 
   const top = stack[stack.length - 1];
   let screen: React.ReactNode;
+  if (!settings.onboarded && !top) {
+    return (
+      <SafeAreaView style={[styles.flex, { backgroundColor: t.bg }]} edges={['top', 'left', 'right', 'bottom']}>
+        <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
+        <Onboarding
+          onDone={(first) => {
+            if (!first) return;
+            // Straight into a first session, warm-up and cool-down included.
+            const s = todaySession({ routines, workouts, byId, library: store.library, today, now: Date.now(), profile: store.profile, settings: { ...store.settings, ...first.settings }, location: first.location, minutes: first.minutes });
+            start(s.routine, { warmup: true, warmMin: s.warmMin, coolMin: s.coolMin, plannedMin: s.asked || null });
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
   if (top?.name === 'workout' && active) {
     screen = (
       <WorkoutScreen
@@ -170,7 +231,7 @@ function Main() {
   } else if (tab === 'profile') {
     screen = <ProfileScreen onEquipment={() => push({ name: 'equipment' })} />;
   } else {
-    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} onStretch={(params) => push({ name: 'stretchBuild', params })} />;
+    screen = <HomeScreen onStart={start} onQuickStretch={quickStretch} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} onStretch={(params) => push({ name: 'stretchBuild', params })} />;
   }
 
   return (

@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { dateKey } from './dates';
+import { defaultPlanDays } from './habits';
 import { DEFAULT_LOCATIONS } from './equipment';
 import { StretchLog, StretchRoutine } from './stretching';
 import { BodyEntry, Exercise, Profile, Routine, Settings, Workout } from './types';
@@ -14,7 +16,18 @@ export const KEYS = {
   stretchLogs: 'replog/stretch-logs/v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5, genFocus: 'auto' };
+export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5,
+  genFocus: 'auto',
+  onboarded: false,
+  sessionMinutes: 30,
+  planDays: [1, 3, 5],
+  reminders: false,
+  reminderTime: '18:00',
+  stretchReminder: false,
+  stretchTime: '21:00',
+  planSince: null,
+  starter: null,
+};
 
 export const DEFAULT_PROFILE: Profile = {
   name: '',
@@ -67,7 +80,17 @@ export async function loadAll(): Promise<AppData> {
     load<StretchRoutine[]>(KEYS.stretches, []),
     load<StretchLog[]>(KEYS.stretchLogs, []),
   ]);
-  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: { ...DEFAULT_SETTINGS, ...settings }, stretches, stretchLogs };
+  const s: Settings = { ...DEFAULT_SETTINGS, ...settings };
+  // People who were using the app before the first-run questions existed skip them.
+  if (settings.onboarded === undefined && (routines.length || workouts.length)) {
+    s.onboarded = true;
+    // ...and keep getting their routines at full length.
+    if (settings.sessionMinutes === undefined && routines.length) s.sessionMinutes = 0;
+  }
+  // Plan days from the old "workouts per week" number, starting now.
+  if (settings.planDays === undefined && profile.daysPerWeek) s.planDays = defaultPlanDays(profile.daysPerWeek);
+  if (settings.planSince === undefined && s.onboarded) s.planSince = dateKey(new Date());
+  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: s, stretches, stretchLogs };
 }
 
 export const BACKUP_KIND = 'replog-backup';

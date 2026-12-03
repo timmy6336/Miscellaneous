@@ -40,6 +40,9 @@ export type GenOptions = {
   seed?: number;
   /** Keep these exercise ids out (e.g. ones you just swapped away). */
   exclude?: string[];
+  /** Sets per exercise and rest (seconds) instead of the goal's defaults (time-boxed sessions). */
+  sets?: number;
+  restSec?: number;
 };
 
 export type GenExercise = { exercise: Exercise; sets: number; why: string };
@@ -52,6 +55,8 @@ export type Generated = {
   minutes: number;
   title: string;
   note: string | null;
+  /** Rest override for the routine (time-boxed sessions). */
+  restSec?: number | null;
 };
 
 function rng(seed: number) {
@@ -190,7 +195,7 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
   // Big lifts first, then isolation.
   const order = chosen.map((e, i) => ({ e, why: whys[i], k: e.mechanic === 'compound' ? 0 : 1, i })).sort((a, b) => a.k - b.k || a.i - b.i);
   const g = GOALS[goal];
-  const exercises = order.map(({ e, why }) => ({ exercise: e, sets: g.sets, why }));
+  const exercises = order.map(({ e, why }) => ({ exercise: e, sets: opts.sets ?? g.sets, why }));
 
   const counts = new Map<Muscle, number>();
   for (const { exercise } of exercises) for (const m of exercise.primary) counts.set(m, (counts.get(m) ?? 0) + 1);
@@ -200,14 +205,14 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
   const label = focus !== 'auto' ? FOCUS.find((f) => f.key === focus)!.label : upper && lower ? 'Full body' : lower ? 'Lower body' : upper ? 'Upper body' : 'Workout';
   // ~45 s per set plus rest, plus 5 min to warm up.
   const sets = exercises.reduce((a, x) => a + x.sets, 0);
-  const minutes = Math.round(5 + (sets * (45 + g.rest)) / 60);
+  const minutes = Math.round(5 + (sets * (45 + (opts.restSec ?? g.rest))) / 60);
   const sore = resting.filter((m) => !focusMuscles || focusMuscles.includes(m));
   const notes: string[] = [];
   if (focus !== 'auto' && sore.length && sore.reduce((a, m) => a + IMPORTANCE[m], 0) >= (focusMuscles ?? []).reduce((a, m) => a + IMPORTANCE[m], 0) / 3)
     notes.push(`${sore.map((m) => MUSCLE_LABEL[m]).join(', ')} ${sore.length > 1 ? 'are' : 'is'} still recovering, so ${sore.length > 1 ? 'they’re' : 'it’s'} left out. “Whatever’s rested” may suit today better.`);
   if (exercises.length < count) notes.push(`Only found ${exercises.length} good exercise${exercises.length === 1 ? '' : 's'} for this with your equipment.`);
   const note = notes.length ? notes.join(' ') : null;
-  return { exercises, targets, resting, minutes, title: `${label}${location ? ` · ${location.name}` : ''}`, note };
+  return { exercises, targets, resting, minutes, title: `${label}${location ? ` · ${location.name}` : ''}`, note, restSec: opts.restSec ?? null };
 }
 
 /** Turns a generated workout into a routine (to start now or save). */
@@ -219,7 +224,18 @@ export function toRoutine(g: Generated, name = g.title, now = Date.now()): Routi
     createdAt: now,
     updatedAt: now,
     exercises: g.exercises.map(
-      ({ exercise, sets }): RoutineExercise => ({ id: newId(), exerciseId: exercise.id, name: exercise.name, sets, repMin: null, repMax: null, restSec: null, note: '', alternatives: [], group: null }),
+      ({ exercise, sets }): RoutineExercise => ({
+        id: newId(),
+        exerciseId: exercise.id,
+        name: exercise.name,
+        sets,
+        repMin: null,
+        repMax: null,
+        restSec: g.restSec ? (exercise.mechanic === 'isolation' ? Math.round(g.restSec * 0.75) : g.restSec) : null,
+        note: '',
+        alternatives: [],
+        group: null,
+      }),
     ),
   };
 }

@@ -2,7 +2,8 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { activeDays, consistency, effectivePlanDays } from '../habits';
 import { Button, IconButton, MonthCalendar } from '../components/ui';
 import { relative, shortDate } from '../dates';
 import { MUSCLE_LABEL } from '../exercises';
@@ -14,7 +15,8 @@ import { Muscle, Workout } from '../types';
 import { formatVolume, formatWeight, unitLabel } from '../units';
 
 export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
-  const { t, workouts, today, profile, stretchLogs, deleteStretchLog } = useStore();
+  const { t, workouts, today, profile, stretchLogs, deleteStretchLog, settings } = useStore();
+  const cons = useMemo(() => consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today), [workouts, stretchLogs, settings, today]);
   const [month, setMonth] = useState(today);
   const [day, setDay] = useState<string | null>(null);
   const finished = useMemo(() => workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt - a.startedAt), [workouts]);
@@ -33,6 +35,11 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Text style={[styles.h1, { color: t.text }]}>History</Text>
+      <View style={[styles.card, styles.consistency, { backgroundColor: t.card }, shadow(t)]}>
+        <Big t={t} value={String(cons.days)} label="days you showed up" />
+        <Big t={t} value={cons.streak ? `🔥 ${cons.streak}` : '0'} label="week streak" />
+        <Big t={t} value={String(cons.best)} label="best streak" />
+      </View>
       <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
         <MonthCalendar t={t} month={month} onMonth={(m) => (setMonth(m), setDay(null))} selected={day} onSelect={(d) => setDay(day === d ? null : d)} today={today} marks={marks} />
         <Text style={{ color: t.muted, textAlign: 'center', marginTop: 8, fontSize: 13 }}>
@@ -113,6 +120,27 @@ export function WorkoutDetail({ workout: w, onBack, onOpenExercise, onRepeat }: 
         </View>
         <IconButton
           t={t}
+          icon="share-social-outline"
+          label="Share workout"
+          onPress={() =>
+            Share.share({
+              message: [
+                `${w.name} · ${shortDate(w.date, today)}`,
+                ...w.exercises.map((e) => {
+                  const done = e.sets.filter((s) => s.done && !s.warmup);
+                  const top = done.reduce<typeof done[number] | null>((b, s) => (!b || (s.weight ?? 0) * (s.reps ?? 0) > (b.weight ?? 0) * (b.reps ?? 0) ? s : b), null);
+                  return `• ${e.name}: ${done.length} × ${top ? (top.weight != null ? `${top.reps} @ ${formatWeight(top.weight, u)} ${unitLabel(u)}` : `${top.reps} reps`) : ''}`;
+                }),
+                prs.length ? `🏆 ${prs.length} new PR${prs.length > 1 ? 's' : ''}` : '',
+                'Logged with Rep Log 💪',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            }).catch(() => {})
+          }
+        />
+        <IconButton
+          t={t}
           icon="trash-outline"
           label="Delete workout"
           color={t.error}
@@ -182,7 +210,17 @@ function Stat({ t, label, value }: { t: Theme; label: string; value: string }) {
   );
 }
 
+function Big({ t, value, label }: { t: Theme; value: string; label: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: '800' }}>{value}</Text>
+      <Text style={{ color: t.muted, fontSize: 12 }}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  consistency: { flexDirection: 'row', marginBottom: 12, paddingVertical: 14 },
   h1: { fontSize: 30, fontWeight: '800', marginTop: 4, marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   card: { borderRadius: 18, padding: 14, marginTop: 12 },
