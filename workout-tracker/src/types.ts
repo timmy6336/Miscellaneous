@@ -124,6 +124,8 @@ export type Workout = {
   /** Minutes you said you had ("Train now"), and the cool-down length planned for it. */
   plannedMin?: number | null;
   cooldownMin?: number | null;
+  /** Calories sent to the Recipe Book app. */
+  sentToRecipeBook?: boolean;
 };
 
 export type Goal = 'fat_loss' | 'muscle' | 'strength' | 'maintain' | 'endurance';
@@ -172,6 +174,8 @@ export type Settings = {
   stretchTime: string;
   /** When the plan started (days before it don't count as missed). */
   planSince: string | null;
+  /** Offer to send workout calories to the Recipe Book app. */
+  recipeBook: boolean;
   /** The 4-week starter path, if you're on it. */
   starter: { startedOn: string } | null;
 };

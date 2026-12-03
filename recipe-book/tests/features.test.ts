@@ -106,7 +106,7 @@ test('duplicate, favourites, rating sort and random pick', () => {
 
 test('backup round-trips and merges', async () => {
   const { makeBackup, readBackup, mergeBackup, DEFAULT_SETTINGS } = await import('../src/storage');
-  const data = { recipes: [{ ...gochujang, photo: 'file:///x.jpg' }], categories: ['Marinade'], settings: DEFAULT_SETTINGS, log: [], shopping: [], profile: null, weights: [], foods: [] };
+  const data = { recipes: [{ ...gochujang, photo: 'file:///x.jpg' }], categories: ['Marinade'], settings: DEFAULT_SETTINGS, log: [], shopping: [], profile: null, weights: [], foods: [], workouts: [] };
   const back = readBackup(makeBackup(data));
   assert.equal(back.recipes[0].name, gochujang.name);
   assert.equal(back.recipes[0].photo, undefined);
@@ -116,4 +116,16 @@ test('backup round-trips and merges', async () => {
   assert.equal(merged.recipes.length, 1);
   assert.equal(merged.recipes[0].photo, 'file:///x.jpg');
   assert.deepEqual(merged.categories, ['Soup', 'Marinade']);
+});
+
+test('links with Rep Log', async () => {
+  const { parseLink, profileLink } = await import('../src/link');
+  const l = parseLink('recipebook://workout?id=abc&date=2026-12-03&name=Upper%20A&kcal=312.4&min=45', 1);
+  assert.deepEqual(l, { kind: 'workout', workout: { id: 'abc', date: '2026-12-03', name: 'Upper A', kcal: 312, minutes: 45, createdAt: 1 } });
+  assert.equal(parseLink('recipebook://workout?id=abc&date=bad&kcal=300'), null);
+  assert.equal(parseLink('recipebook://workout?id=abc&date=2026-12-03&kcal=-5'), null);
+  assert.equal(parseLink('https://example.com'), null);
+  assert.deepEqual(parseLink('recipebook://profile-request'), { kind: 'profile-request' });
+  const url = profileLink({ sex: 'male', birthYear: 1996, heightCm: 180.34, weightKg: 85, activity: 'moderate', goal: 'cut', units: 'imperial', autoGoals: true }, 84.26);
+  assert.equal(url, 'replog://profile?sex=male&birthYear=1996&heightCm=180.3&weightKg=84.3&units=imperial');
 });

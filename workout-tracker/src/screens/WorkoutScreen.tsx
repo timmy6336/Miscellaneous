@@ -11,6 +11,7 @@ import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { equipmentLabel, isAvailable, missingFor, substitutes } from '../equipment';
 import { isBodyweight } from '../exercises';
 import { cooldownFor, formatDuration, StretchItem, StretchKind, totalSeconds, warmupFor } from '../stretching';
+import { sendToRecipeBook } from '../sendWorkout';
 import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
 import { activeMinutes, newRecords, volumeOf, workoutCalories } from '../training';
@@ -364,7 +365,15 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
         cooldownDefault={routine?.cooldownId !== 'none'}
         onClose={() => setFinishing(false)}
         onSaved={(saved, cooldown) => {
-          if (!cooldown) return onClose();
+          if (!cooldown) {
+            onClose();
+            if (settings.recipeBook && saved.kcal)
+              Alert.alert('Add to Recipe Book?', `Count ~${saved.kcal} kcal from this workout with today’s food.`, [
+                { text: 'Not now', style: 'cancel' },
+                { text: 'Send', onPress: () => sendToRecipeBook(saved, store.upsertWorkout) },
+              ]);
+            return;
+          }
           const s = routine?.cooldownId ? store.stretches.find((x) => x.id === routine.cooldownId) : null;
           if (s) return onStretch({ items: s.items, name: s.name, kind: 'post', workoutId: saved.id }, true);
           onStretch(cooldownFor(saved, byId, library, location), true);

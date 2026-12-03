@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Workout } from './link';
 import { Profile, WeightEntry } from './body';
 import { Product } from './foodfacts';
 import { DEFAULT_GOALS } from './log';
@@ -14,9 +15,10 @@ export const KEYS = {
   profile: 'recipe-book/profile/v1',
   weights: 'recipe-book/weights/v1',
   foods: 'recipe-book/foods/v1',
+  workouts: 'recipe-book/workouts/v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original' };
+export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original', exerciseCredit: 0 };
 
 async function load<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -42,10 +44,12 @@ export type AppData = {
   weights: WeightEntry[];
   /** Scanned products, most recent first. */
   foods: Product[];
+  /** Workouts sent over from Rep Log. */
+  workouts: Workout[];
 };
 
 export async function loadAll(): Promise<AppData> {
-  const [recipes, categories, settings, log, shopping, profile, weights, foods] = await Promise.all([
+  const [recipes, categories, settings, log, shopping, profile, weights, foods, workouts] = await Promise.all([
     load<Recipe[]>(KEYS.recipes, []),
     load<string[]>(KEYS.categories, DEFAULT_CATEGORIES),
     load<Partial<Settings>>(KEYS.settings, {}),
@@ -54,6 +58,7 @@ export async function loadAll(): Promise<AppData> {
     load<Profile | null>(KEYS.profile, null),
     load<WeightEntry[]>(KEYS.weights, []),
     load<Product[]>(KEYS.foods, []),
+    load<Workout[]>(KEYS.workouts, []),
   ]);
   return {
     recipes: recipes.map(normalizeRecipe),
@@ -64,6 +69,7 @@ export async function loadAll(): Promise<AppData> {
     profile,
     weights,
     foods,
+    workouts,
   };
 }
 
@@ -75,6 +81,7 @@ export const saveShopping = (v: ShoppingItem[]) => save(KEYS.shopping, v);
 export const saveProfile = (v: Profile | null) => save(KEYS.profile, v);
 export const saveWeights = (v: WeightEntry[]) => save(KEYS.weights, v);
 export const saveFoods = (v: Product[]) => save(KEYS.foods, v);
+export const saveWorkouts = (v: Workout[]) => save(KEYS.workouts, v);
 
 // ---------------------------------------------------------------------------
 // Backup
@@ -105,6 +112,7 @@ export function readBackup(text: string): AppData {
     profile: obj.profile ?? null,
     weights: Array.isArray(obj.weights) ? obj.weights : [],
     foods: Array.isArray(obj.foods) ? obj.foods : [],
+    workouts: Array.isArray(obj.workouts) ? obj.workouts : [],
   };
 }
 
@@ -120,5 +128,6 @@ export function mergeBackup(current: AppData, backup: AppData): AppData {
     profile: current.profile ?? backup.profile,
     weights: [...backup.weights, ...current.weights.filter((w) => !backup.weights.some((b) => b.date === w.date))].sort((a, b) => a.date.localeCompare(b.date)),
     foods: [...backup.foods, ...current.foods.filter((f) => !backup.foods.some((b) => b.barcode === f.barcode))],
+    workouts: byId(current.workouts, backup.workouts),
   };
 }

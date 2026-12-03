@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true
   stretchReminder: false,
   stretchTime: '21:00',
   planSince: null,
+  recipeBook: false,
   starter: null,
 };
 

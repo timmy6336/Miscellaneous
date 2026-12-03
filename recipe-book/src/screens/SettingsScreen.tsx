@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { Segmented } from '../components/visual';
+import { CREDIT_OPTIONS } from '../link';
 import { GOAL_PRESETS, goalsFromSplit } from '../log';
 import { useStore } from '../store';
 import { AppData, makeBackup, mergeBackup, readBackup } from '../storage';
@@ -130,6 +131,19 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
           <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 8 }}>Cups, ounces and pounds ↔ ml and grams. Spoons, cloves and cans stay as they are.</Text>
         </Card>
 
+        <Card t={t} title="Workouts from Rep Log" icon="barbell-outline">
+          <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 8, lineHeight: 18 }}>
+            Finished workouts in the Rep Log app can be sent here and show on Today. Should their calories raise that day’s goal?
+          </Text>
+          <Segmented
+            t={t}
+            value={String(settings.exerciseCredit) as '0' | '0.5' | '1'}
+            onChange={(v) => updateSettings({ exerciseCredit: Number(v) as 0 | 0.5 | 1 })}
+            options={CREDIT_OPTIONS.map((o) => ({ value: String(o.value) as '0' | '0.5' | '1', label: o.label }))}
+          />
+          <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 8 }}>{CREDIT_OPTIONS.find((o) => o.value === settings.exerciseCredit)?.detail}</Text>
+        </Card>
+
         <Card t={t} title="Categories" icon="pricetags-outline">
           <Button t={t} kind="secondary" icon="options-outline" label={`Edit categories (${store.categories.length})`} onPress={onManageCategories} />
         </Card>
@@ -189,6 +203,7 @@ const snapshot = (s: AppData): AppData => ({
   profile: s.profile,
   weights: s.weights,
   foods: s.foods,
+  workouts: s.workouts,
 });
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

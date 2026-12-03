@@ -159,3 +159,13 @@ test('easier and harder versions', () => {
   const sq = variations(ex('Bodyweight_Squat'), 'harder', BUNDLED, home);
   assert.ok(sq.length > 0, 'squat has a harder version');
 });
+
+test('links with Recipe Book', async () => {
+  const { parseProfileLink, workoutLink } = await import('../src/link');
+  assert.deepEqual(parseProfileLink('replog://profile?sex=male&birthYear=1996&heightCm=180.3&weightKg=84.3&units=imperial'), { sex: 'male', birthYear: 1996, heightCm: 180.3, weightKg: 84.3, units: 'imperial' });
+  assert.equal(parseProfileLink('replog://profile?sex=male&birthYear=1996&heightCm=18&weightKg=84'), null);
+  assert.equal(parseProfileLink('replog://train'), null);
+  const w = { ...done(today), name: 'Upper A', kcal: 312.6 };
+  assert.equal(workoutLink(w), `recipebook://workout?id=${today}&date=${today}&name=Upper%20A&kcal=313&min=60`);
+  assert.equal(workoutLink({ ...w, kcal: null }), null);
+});

@@ -2,12 +2,13 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ACTIVITY, Activity, cmToFtIn, formatRate, ftInToCm, Goal, GOALS, kgToLb, lbToKg, makePlan, Profile, Sex } from '../body';
 import { goalBlurb } from '../coach';
 import { Button, DatePickerSheet, Field, IconButton } from '../components/ui';
 import { Segmented } from '../components/visual';
 import { addDays, shortDate } from '../dates';
+import { profileLink } from '../link';
 import { useStore } from '../store';
 import { shadow, Theme } from '../theme';
 
@@ -104,6 +105,16 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
         <Button t={t} label="Save" onPress={save} style={{ paddingVertical: 8 }} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        {profile && latestKg != null && (
+          <Button
+            t={t}
+            kind="secondary"
+            icon="barbell-outline"
+            label="Send height, weight and age to Rep Log"
+            onPress={() => Linking.openURL(profileLink(profile, latestKg)).catch(() => Alert.alert('Rep Log isn’t installed', 'Install the Rep Log workout app to use your profile there.'))}
+            style={{ marginBottom: 12 }}
+          />
+        )}
         <Card t={t} title="About you" icon="person-outline">
           <Segmented t={t} value={units} onChange={switchUnits} options={[{ value: 'imperial', label: 'lb · ft/in' }, { value: 'metric', label: 'kg · cm' }]} />
           <View style={{ height: 12 }} />

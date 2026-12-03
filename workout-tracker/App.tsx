@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { parseProfileLink } from './src/link';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BuildScreen } from './src/screens/BuildScreen';
 import { EquipmentScreen } from './src/screens/EquipmentScreen';
@@ -18,7 +19,8 @@ import { StretchBuilder, BuildParams } from './src/screens/StretchBuilder';
 import { StretchPlayer } from './src/screens/StretchPlayer';
 import { StretchSession } from './src/screens/WorkoutScreen';
 import { startWorkout } from './src/session';
-import { activeDays, effectivePlanDays, upcomingReminders } from './src/habits';
+import { activeDays, consistency, effectivePlanDays, upcomingReminders, weekPlan } from './src/habits';
+import { updateWidget } from './src/widget/update';
 import { clearLastResponse, scheduleReminders, useLastNotificationResponse } from './src/notify';
 import { Onboarding } from './src/screens/Onboarding';
 import { planStretches, warmupFor } from './src/stretching';
@@ -94,7 +96,7 @@ function Main() {
   // Keep reminders in step with the plan and what you've done.
   const { settings, stretchLogs, today, routines, profile } = store;
   const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
-  const reminderKey = JSON.stringify([settings.reminders, settings.reminderTime, settings.stretchReminder, settings.stretchTime, settings.planDays, settings.starter, settings.sessionMinutes, today, [...active_.keys()].filter((d) => d >= today.slice(0, 8))]);
+  const reminderKey = JSON.stringify([settings.reminders, settings.reminderTime, settings.stretchReminder, settings.stretchTime, settings.planDays, settings.starter, settings.sessionMinutes, settings.locationId, profile.goal, today, t.scheme, routines.map((r) => r.id + r.updatedAt), [...active_.keys()].filter((d) => d >= today.slice(0, 8))]);
   useEffect(() => {
     if (!settings.onboarded) return;
     const id = setTimeout(() => {
@@ -102,12 +104,57 @@ function Main() {
       try {
         const s = todaySession({ routines, workouts, byId, library: store.library, today, now: Date.now(), profile, settings, location: store.location, minutes: settings.sessionMinutes });
         todayLabel = `${s.title} · about ${s.minutes} min`;
+        // The home-screen widget shows the same thing.
+        const plan = weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince);
+        const cons = consistency(active_, plan.target, today);
+        const trainedToday = active_.get(today) === 'workout';
+        const st = plan.days.find((d) => d.date === today)?.status;
+        updateWidget({
+          date: today,
+          kicker: trainedToday ? 'DONE TODAY ✓' : st === 'moved' ? 'MAKE-UP SESSION' : st === 'planned' ? 'TODAY' : 'OFF DAY · OPTIONAL',
+          title: trainedToday ? 'Nice work 🎉' : s.title,
+          sub: trainedToday ? `${plan.done} of ${plan.target} this week` : `${s.minutes} min · warm-up & cool-down`,
+          trainedToday,
+          streak: cons.streak,
+          days: plan.days.map((d) => d.status),
+          todayIndex: plan.days.findIndex((d) => d.date === today),
+          dark: t.scheme === 'dark',
+        });
       } catch {}
       scheduleReminders(upcomingReminders({ settings, active: active_, today, now: new Date(), todayLabel }));
     }, 1500);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reminderKey, settings.onboarded]);
+
+  // App links: body stats from Recipe Book; "train" (from the home-screen widget) opens Train.
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  useEffect(() => {
+    const handle = (url: string | null | undefined) => {
+      if (!url) return;
+      const s = storeRef.current;
+      const p = parseProfileLink(url);
+      if (p) {
+        s.setProfile({ ...s.profile, sex: p.sex, birthYear: p.birthYear, heightCm: p.heightCm, weightKg: p.weightKg, units: p.units ?? s.profile.units });
+        s.logBodyWeight(s.today, p.weightKg);
+        setStack([]);
+        setTab('profile');
+        Alert.alert('Profile updated', 'Height, weight and age came from Recipe Book, so calorie estimates use them.');
+      } else if (/^replog:\/\/+train/i.test(url)) {
+        setTab('home');
+        setStack(s.active ? [{ name: 'workout' }] : []);
+      } else if (/^replog:\/\/+stretch/i.test(url)) {
+        setTab('home');
+        setStack([]);
+        quickStretch(2);
+      }
+    };
+    Linking.getInitialURL().then(handle).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handle(e.url));
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Tapping a reminder: stretch reminders start the stretch; workout ones open Train.
   const response = useLastNotificationResponse();

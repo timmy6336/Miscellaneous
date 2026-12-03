@@ -6,7 +6,8 @@ import { makePlan, Plan, Profile, WeightEntry } from './body';
 import { dateKey } from './dates';
 import { Product } from './foodfacts';
 import { addCategory, normalizeCategory } from './recipes';
-import { AppData, loadAll, saveCategories, saveFoods, saveLog, saveProfile, saveRecipes, saveSettings, saveShopping, saveWeights } from './storage';
+import { Workout } from './link';
+import { AppData, loadAll, saveCategories, saveFoods, saveLog, saveProfile, saveRecipes, saveSettings, saveShopping, saveWeights, saveWorkouts } from './storage';
 import { resolveTheme, Theme } from './theme';
 import { LogEntry, Macros, Recipe, Settings, ShoppingItem } from './types';
 
@@ -31,6 +32,11 @@ type Store = AppData & {
   /** Remembers a scanned product (most recent first). */
   rememberFood: (p: Product) => void;
   replaceAll: (d: AppData) => void;
+  /** A workout from Rep Log (replaces one with the same id). */
+  addWorkout: (w: Workout) => void;
+  removeWorkout: (id: string) => void;
+  /** The day's calorie goal including any workout credit. */
+  kcalGoalFor: (date: string) => number;
   /** The plan from the profile, if there is one. */
   plan: Plan | null;
   /** Daily goals in effect: from the plan when the profile sets them, else the user's own. */
@@ -107,6 +113,8 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       setProfile: (p: Profile | null) => set('profile', p, saveProfile),
       logWeight: (date: string, kg: number) => setWeights([...cur().weights.filter((w) => w.date !== date), { date, kg }]),
       removeWeight: (date: string) => setWeights(cur().weights.filter((w) => w.date !== date)),
+      addWorkout: (w: Workout) => set('workouts', [...cur().workouts.filter((x) => x.id !== w.id), w], saveWorkouts),
+      removeWorkout: (id: string) => set('workouts', cur().workouts.filter((x) => x.id !== id), saveWorkouts),
       rememberFood: (p: Product) => set('foods', [p, ...cur().foods.filter((f) => f.barcode !== p.barcode)].slice(0, 60), saveFoods),
       replaceAll: (d: AppData) => {
         setRecipes(d.recipes);
@@ -117,6 +125,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
         set('profile', d.profile, saveProfile);
         setWeights(d.weights);
         set('foods', d.foods, saveFoods);
+        set('workouts', d.workouts, saveWorkouts);
       },
     };
   }, [set]);
@@ -126,7 +135,8 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const value = useMemo(() => {
     if (!data) return null;
     const goals = plan && data.profile?.autoGoals ? plan.goals : data.settings.goals;
-    return { ...data, ...actions, t, today, plan, goals };
+    const kcalGoalFor = (date: string) => Math.round(goals.kcal + data.settings.exerciseCredit * data.workouts.filter((w) => w.date === date).reduce((a, w) => a + w.kcal, 0));
+    return { ...data, ...actions, t, today, plan, goals, kcalGoalFor };
   }, [data, actions, t, today, plan]);
   if (!value) return <>{fallback(t)}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

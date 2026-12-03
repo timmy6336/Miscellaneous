@@ -53,6 +53,7 @@
           "recordAudioAndroid": false
         }
       ]
-    ]
+    ],
+    "scheme": "recipebook"
   }
 }

@@ -41,6 +41,25 @@
         {
           "color": "#4F46E5"
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Today",
+              "label": "Rep Log \u00b7 Today",
+              "description": "Today\u2019s workout and your week, one tap to start",
+              "minWidth": "250dp",
+              "minHeight": "130dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-preview.png"
+            }
+          ]
+        }
       ]
     ],
     "scheme": "replog"

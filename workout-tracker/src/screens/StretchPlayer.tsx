@@ -14,6 +14,7 @@ import { formatDuration, KIND_LABEL, StretchItem, StretchKind, totalSeconds, TRA
 import { shadow } from '../theme';
 import { newId } from '../types';
 import { activeDays, consistency, effectivePlanDays } from '../habits';
+import { sendToRecipeBook } from '../sendWorkout';
 
 type Phase = 'ready' | 'go' | 'switch';
 type Step = { item: number; side: 1 | 2; phase: Phase; seconds: number };
@@ -34,7 +35,7 @@ function stepsOf(items: StretchItem[]): Step[] {
 
 export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items: StretchItem[]; name: string; kind: StretchKind; workoutId?: string | null; onClose: () => void }) {
   useKeepAwake();
-  const { t, byId, today, addStretchLog, workouts, stretchLogs, settings } = useStore();
+  const { t, byId, today, addStretchLog, workouts, stretchLogs, settings, upsertWorkout } = useStore();
   const insets = useSafeAreaInsets();
   const steps = useMemo(() => stepsOf(items), [items]);
   const [i, setI] = useState(0);
@@ -111,6 +112,21 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
             {cons.streak > 0 ? ` · ${cons.streak}-week streak` : ''}
           </Text>
         )}
+        {(() => {
+          const w = kind === 'post' && settings.recipeBook ? workouts.find((x) => x.id === workoutId && x.endedAt && x.kcal) : null;
+          if (!w) return null;
+          return (
+            <Button
+              t={t}
+              kind="secondary"
+              icon="restaurant-outline"
+              label={w.sentToRecipeBook ? 'Sent to Recipe Book ✓' : `Add ~${w.kcal} kcal to Recipe Book`}
+              disabled={w.sentToRecipeBook}
+              onPress={() => sendToRecipeBook(w, upsertWorkout)}
+              style={{ marginTop: 20, alignSelf: 'stretch', marginHorizontal: 32 }}
+            />
+          );
+        })()}
         <Button t={t} icon="checkmark" label={kind === 'pre' ? 'Start lifting' : 'Done'} onPress={onClose} style={{ marginTop: 24, alignSelf: 'stretch', marginHorizontal: 32 }} />
       </View>
     );

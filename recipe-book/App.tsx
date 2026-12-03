@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { parseLink, profileLink } from './src/link';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ManageCategoriesSheet } from './src/components/Categories';
 import { categoryCounts, emptyRecipe, removeCategory } from './src/recipes';
@@ -37,6 +38,8 @@ export default function App() {
 
 function Main() {
   const store = useStore();
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const { t, recipes, today, categories } = store;
   const [tab, setTab] = useState<Tab>('recipes');
   const [stack, setStack] = useState<Route[]>([]);
@@ -49,6 +52,36 @@ function Main() {
   const push = (route: Route) => setStack((s) => [...s, route]);
   const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   const openRecipe = (id: string) => push({ name: 'detail', id });
+
+  // Links from Rep Log: a finished workout, or a request for your profile.
+  useEffect(() => {
+    const handle = (url: string | null | undefined) => {
+      const link = parseLink(url);
+      if (!link) return;
+      const s = storeRef.current;
+      if (link.kind === 'workout') {
+        const isNew = !s.workouts.some((w) => w.id === link.workout.id);
+        s.addWorkout(link.workout);
+        setStack([]);
+        setTab('today');
+        Alert.alert(
+          isNew ? 'Workout added' : 'Workout updated',
+          `${link.workout.name}: ~${link.workout.kcal} kcal burned.${s.settings.exerciseCredit ? ` ${Math.round(link.workout.kcal * s.settings.exerciseCredit)} kcal added to that day’s goal.` : ' Your activity level already counts training (change this in Settings).'}`,
+        );
+      } else if (link.kind === 'profile-request') {
+        const kg = s.weights[s.weights.length - 1]?.kg ?? s.profile?.weightKg;
+        if (!s.profile || kg == null) {
+          setStack([{ name: 'profile' }]);
+          Alert.alert('No profile yet', 'Set up your profile here, then tap “Send to Rep Log”.');
+          return;
+        }
+        Linking.openURL(profileLink(s.profile, kg)).catch(() => {});
+      }
+    };
+    Linking.getInitialURL().then(handle).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handle(e.url));
+    return () => sub.remove();
+  }, []);
 
   // Android back button: close the top screen (the editor asks itself).
   useEffect(() => {

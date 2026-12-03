@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { activeDays, consistency, effectivePlanDays } from '../habits';
+import { sendToRecipeBook } from '../sendWorkout';
 import { Button, IconButton, MonthCalendar } from '../components/ui';
 import { relative, shortDate } from '../dates';
 import { MUSCLE_LABEL } from '../exercises';
@@ -102,7 +103,7 @@ function WorkoutCard({ t, w, units, today, onPress }: { t: Theme; w: Workout; un
 }
 
 export function WorkoutDetail({ workout: w, onBack, onOpenExercise, onRepeat }: { workout: Workout; onBack: () => void; onOpenExercise: (id: string) => void; onRepeat: () => void }) {
-  const { t, profile, workouts, byId, deleteWorkout, today, active } = useStore();
+  const { t, profile, workouts, byId, deleteWorkout, today, active, settings, upsertWorkout } = useStore();
   const u = profile.units;
   const prs = newRecords(w, workouts.filter((x) => x.id !== w.id));
   const vol = w.exercises.reduce((a, e) => a + volumeOf(e.sets), 0);
@@ -196,6 +197,9 @@ export function WorkoutDetail({ workout: w, onBack, onOpenExercise, onRepeat }: 
         ))}
         {!!w.notes && <Text style={{ color: t.text, marginTop: 12 }}>{w.notes}</Text>}
         {!active && <Button t={t} kind="secondary" icon="repeat" label="Do this workout again" onPress={onRepeat} style={{ marginTop: 16 }} />}
+        {settings.recipeBook && !!w.kcal && (
+          <Button t={t} kind="ghost" icon="restaurant-outline" label={w.sentToRecipeBook ? 'Sent to Recipe Book ✓ (send again)' : `Add ~${w.kcal} kcal to Recipe Book`} onPress={() => sendToRecipeBook(w, upsertWorkout)} style={{ marginTop: 4 }} />
+        )}
       </ScrollView>
     </View>
   );

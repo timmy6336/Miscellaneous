@@ -2,7 +2,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Chip, Field, IconButton, Sheet } from '../components/ui';
 import { DAY } from '../dates';
 import { MINUTE_OPTIONS, starterStage } from '../habits';
@@ -225,6 +225,22 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             <Text style={{ color: t.faint, fontSize: 11.5, marginTop: 6 }}>Workout calories use these plus how dense the session was, or your heart rate if you enter it when finishing.</Text>
           </View>
         )}
+      </Card>
+
+      <Card t={t} title="Recipe Book" icon="restaurant-outline">
+        <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginBottom: 10 }}>If you use the Recipe Book food app, the two can share: workout calories go there, your body stats come here.</Text>
+        <View style={styles.row}>
+          <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>Offer to send workouts to Recipe Book</Text>
+          <Switch value={settings.recipeBook} onValueChange={(recipeBook) => updateSettings({ recipeBook })} trackColor={{ true: t.accent }} />
+        </View>
+        <Button
+          t={t}
+          kind="secondary"
+          icon="download-outline"
+          label="Get height, weight and age from Recipe Book"
+          style={{ marginTop: 10 }}
+          onPress={() => Linking.openURL('recipebook://profile-request').catch(() => Alert.alert('Recipe Book isn’t installed', 'Install the Recipe Book app, set up your profile there, then try again.'))}
+        />
       </Card>
 
       <Card t={t} title="App" icon="settings-outline">

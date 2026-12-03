@@ -127,6 +127,8 @@ export type Settings = {
   goals: Macros;
   /** Units to show amounts in on the recipe screen. */
   units: 'original' | 'metric' | 'us';
+  /** Share of workout calories (from Rep Log) added to the day's goal: 0, 0.5 or 1. */
+  exerciseCredit: 0 | 0.5 | 1;
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

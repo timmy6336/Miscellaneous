@@ -20,7 +20,7 @@ const r0 = (n: number) => Math.round(n);
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function TodayScreen({ onOpenRecipe, onSettings, onProfile }: { onOpenRecipe: (id: string) => void; onSettings: () => void; onProfile: () => void }) {
-  const { t, today, log, recipes, removeLog, goals, profile, weights } = useStore();
+  const { t, today, log, recipes, removeLog, goals, profile, weights, workouts, kcalGoalFor, settings, removeWorkout } = useStore();
   const [weighing, setWeighing] = useState(false);
   const [date, setDate] = useState(today);
   const [logging, setLogging] = useState<{ meal: Meal; recipeId?: string } | null>(null);
@@ -30,7 +30,9 @@ export function TodayScreen({ onOpenRecipe, onSettings, onProfile }: { onOpenRec
   const days = useMemo(() => streak(log, today), [log, today]);
   const entries = log.filter((e) => e.date === date);
   const planned = recipes.filter((r) => r.planned.includes(date) || r.made.includes(date)).filter((r) => !entries.some((e) => e.recipeId === r.id));
-  const left = goals.kcal - totals.kcal;
+  const kcalGoal = kcalGoalFor(date);
+  const dayWorkouts = workouts.filter((w) => w.date === date);
+  const left = kcalGoal - totals.kcal;
   const maxBar = Math.max(goals.kcal * 1.15, ...week.map((d) => d.totals.kcal));
   const tips = date === today ? dailyTips({ totals, goals, profile, recipes, hour: new Date().getHours() }).slice(0, 2) : [];
   const weighIn = weights.find((w) => w.date === date);
@@ -57,9 +59,9 @@ export function TodayScreen({ onOpenRecipe, onSettings, onProfile }: { onOpenRec
         {/* Calories ring + macro bars */}
         <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-            <Ring t={t} size={128} stroke={12} value={totals.kcal} goal={goals.kcal} color={t.accent}>
+            <Ring t={t} size={128} stroke={12} value={totals.kcal} goal={kcalGoal} color={t.accent}>
               <Text style={{ color: t.text, fontSize: 26, fontWeight: '800' }}>{r0(totals.kcal)}</Text>
-              <Text style={{ color: t.muted, fontSize: 12 }}>of {goals.kcal} kcal</Text>
+              <Text style={{ color: t.muted, fontSize: 12 }}>of {kcalGoal} kcal</Text>
             </Ring>
             <View style={{ flex: 1, gap: 10 }}>
               <Text style={{ color: left >= 0 ? t.made : t.error, fontWeight: '700', fontSize: 15 }}>
@@ -71,6 +73,26 @@ export function TodayScreen({ onOpenRecipe, onSettings, onProfile }: { onOpenRec
             </View>
           </View>
         </View>
+
+        {/* Workouts sent from Rep Log */}
+        {dayWorkouts.map((w) => (
+          <Pressable
+            key={w.id}
+            onLongPress={() => Alert.alert('Remove this workout?', w.name, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeWorkout(w.id) }])}
+            style={[styles.weightRow, { backgroundColor: t.card }, shadow(t)]}
+          >
+            <Text style={{ fontSize: 20 }}>🏋️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: t.text, fontWeight: '600' }}>
+                {w.name}
+                {w.minutes ? ` · ${w.minutes} min` : ''}
+              </Text>
+              <Text style={{ color: t.muted, fontSize: 12.5 }}>
+                ~{w.kcal} kcal burned{settings.exerciseCredit ? ` · +${Math.round(w.kcal * settings.exerciseCredit)} added to your goal` : ' · already counted in your activity level'}
+              </Text>
+            </View>
+          </Pressable>
+        ))}
 
         {/* Weight + profile prompt */}
         {profile ? (
