@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { checkProduct, cleanBarcode, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
 import { frequentRecipes, ingredientEntry, MEALS, quickEntry, recipeEntry, recipeServingMacros } from '../log';
+import { currentBatch } from '../recipes';
 import { useStore } from '../store';
 import { LogEntry, Meal, Recipe } from '../types';
 import { BarcodeScanner } from './BarcodeScanner';
@@ -80,6 +81,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Recipe | null>(fixedRecipe);
   const [servings, setServings] = useState(1);
+  const [useBatch, setUseBatch] = useState(true);
   const [food, setFood] = useState('');
   const [quick, setQuick] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '' });
 
@@ -248,7 +250,9 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
   }
 
   if (picked) {
-    const per = recipeServingMacros(picked);
+    const batch = useBatch ? currentBatch(picked, date) : null;
+    const anyBatch = currentBatch(picked, date);
+    const per = recipeServingMacros(picked, batch);
     return (
       <View>
         <View style={styles.pickedRow}>
@@ -263,6 +267,14 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
           </View>
           {!fixedRecipe && <IconButton t={t} icon="close" label="Choose another" onPress={() => setPicked(null)} />}
         </View>
+        {anyBatch && (
+          <Pressable onPress={() => setUseBatch(!useBatch)} style={[styles.batchRow, { backgroundColor: t.inputBg }]}>
+            <Ionicons name={useBatch ? 'checkbox' : 'square-outline'} size={20} color={t.accent} />
+            <Text style={{ color: t.text, flex: 1, fontSize: 13 }}>
+              Use {anyBatch.date === date ? 'today’s' : `your ${anyBatch.date.slice(5).replace('-', '/')}`} batch ({Math.round(anyBatch.perServing.kcal)} kcal/serving, {Object.keys(anyBatch.products).length} scanned){useBatch ? '' : ` instead of the estimate`}
+            </Text>
+          </Pressable>
+        )}
         {mealPicker}
         <View style={[styles.servingsBox, { backgroundColor: t.inputBg }]}>
           <Text style={{ color: t.muted, fontWeight: '600' }}>Servings eaten</Text>
@@ -273,7 +285,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
           </View>
         </View>
         <MacroLine t={t} m={{ kcal: per.kcal * servings, protein: per.protein * servings, carbs: per.carbs * servings, fat: per.fat * servings }} />
-        <Button t={t} icon="add-circle" label={`Add to ${MEALS.find((m) => m.key === meal)!.label.toLowerCase()}`} onPress={() => save(recipeEntry(picked, servings, meal, date))} style={{ marginTop: 14 }} />
+        <Button t={t} icon="add-circle" label={`Add to ${MEALS.find((m) => m.key === meal)!.label.toLowerCase()}`} onPress={() => save(recipeEntry(picked, servings, meal, date, Date.now(), batch))} style={{ marginTop: 14 }} />
       </View>
     );
   }
@@ -431,5 +443,6 @@ const styles = StyleSheet.create({
   warnBox: { borderRadius: 12, padding: 12, marginBottom: 10 },
   fixBox: { borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1 },
   editLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 12 },
+  batchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 10, marginBottom: 12 },
   scanIcon: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

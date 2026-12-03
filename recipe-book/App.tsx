@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 import { ManageCategoriesSheet } from './src/components/Categories';
 import { categoryCounts, emptyRecipe, removeCategory } from './src/recipes';
 import { CalendarScreen } from './src/screens/CalendarScreen';
+import { BatchScreen } from './src/screens/BatchScreen';
 import { RecipeDetail } from './src/screens/RecipeDetail';
 import { RecipeEditor } from './src/screens/RecipeEditor';
 import { ProfileScreen } from './src/screens/ProfileScreen';
@@ -22,7 +23,7 @@ import { Recipe } from './src/types';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'recipes' | 'today' | 'progress' | 'plan' | 'shopping';
-type Route = { name: 'detail'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' } | { name: 'profile' };
+type Route = { name: 'detail'; id: string } | { name: 'batch'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' } | { name: 'profile' };
 
 export default function App() {
   return (
@@ -86,7 +87,10 @@ function Main() {
     );
   } else if (top?.name === 'detail') {
     const recipe = recipes.find((r) => r.id === top.id);
-    screen = recipe ? <RecipeDetail key={recipe.id} recipe={recipe} onBack={pop} onEdit={() => push({ name: 'edit', recipe, isNew: false })} onOpen={(id) => setStack((s) => [...s.slice(0, -1), { name: 'detail', id }])} /> : null;
+    screen = recipe ? <RecipeDetail key={recipe.id} recipe={recipe} onBack={pop} onEdit={() => push({ name: 'edit', recipe, isNew: false })} onOpen={(id) => setStack((s) => [...s.slice(0, -1), { name: 'detail', id }])} onBatch={() => push({ name: 'batch', id: recipe.id })} /> : null;
+  } else if (top?.name === 'batch') {
+    const recipe = recipes.find((r) => r.id === top.id);
+    screen = recipe ? <BatchScreen recipe={recipe} onBack={pop} /> : null;
   } else if (top?.name === 'settings') {
     screen = <SettingsScreen onBack={pop} onManageCategories={() => setManaging(true)} onProfile={() => push({ name: 'profile' })} />;
   } else if (top?.name === 'profile') {

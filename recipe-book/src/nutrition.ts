@@ -3,7 +3,7 @@
 // weight of one item for counts ("4 garlic cloves", "2 eggs"). Values are
 // typical figures (USDA-style) and meant as estimates, not exact nutrition data.
 
-import { Ingredient, ManualNutrition, Qty } from './types';
+import { Ingredient, ProductRef, ManualNutrition, Qty } from './types';
 import { UNITS } from './units';
 
 type Food = { kcal: number; protein: number; carbs: number; fat: number; density?: number; each?: number };
@@ -302,15 +302,51 @@ const MACRO_KEYS = ['protein', 'carbs', 'fat'] as const;
 const exact = (v: number): Estimate => ({ min: v, max: v });
 const has = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export type Resolved = { n: Nutrition; source: 'auto' | 'manual' | 'mixed' };
+export type Resolved = { n: Nutrition; source: 'auto' | 'manual' | 'mixed' | 'product' };
+
+/**
+ * Grams (or ml) in one of this ingredient's units when using a scanned
+ * product: weights and volumes convert directly (volume -> grams by the
+ * food's density unless the product itself is measured in ml); "1 can",
+ * "1 jar", "1 package" use the package size; "1 serving", "1 scoop" and
+ * plain counts ("2 bars") use the label's serving size.
+ */
+export function productGramsPerUnit(ing: Pick<Ingredient, 'unit' | 'name'>, p: ProductRef): number | null {
+  const unit = ing.unit;
+  const u = unit ? UNITS[unit] : null;
+  if (u?.g) return u.g;
+  if (u?.ml) return u.ml * (p.unit === 'ml' ? 1 : findFood(ing.name)?.food.density ?? 1);
+  if (unit === 'can' || unit === 'jar' || unit === 'package') return p.packageG ?? p.servingG;
+  if (unit === 'serving' || unit === 'scoop') return p.servingG;
+  if (!unit) return p.servingG ?? p.packageG;
+  // Cloves, slices, sticks…: use the table's weight for one if we know the food, else a serving.
+  const food = findFood(ing.name)?.food;
+  return (food && gramsPerUnit(unit, food)) ?? p.servingG;
+}
+
+/** Nutrition of an ingredient from a scanned product, or null if the amount can't be converted. */
+export function productNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name'>, p: ProductRef): Nutrition | null {
+  if (!ing.qty) return null;
+  const grams = productGramsPerUnit(ing, p);
+  if (!grams) return null;
+  const range = (per100: number) => ({ min: (ing.qty!.min * grams * per100) / 100, max: (ing.qty!.max * grams * per100) / 100 });
+  return { kcal: range(p.per100.kcal), protein: range(p.per100.protein), carbs: range(p.per100.carbs), fat: range(p.per100.fat) };
+}
 
 /**
  * Nutrition for an ingredient: the user's manual values where given, the
  * automatic estimate for the rest. Calories left blank are worked out from
  * the macros (4/4/9 kcal per g) when any macro was entered by hand.
  */
-export function resolveNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name' | 'manual'>): Resolved | null {
-  const auto = estimateNutrition(ing);
+export function resolveNutrition(ing: Pick<Ingredient, 'qty' | 'unit' | 'name' | 'manual' | 'product'>, batchProduct?: ProductRef | null): Resolved | null {
+  // The exact product used in a batch beats everything; then your typed values; then the recipe's product; then the table.
+  if (batchProduct) {
+    const n = productNutrition(ing, batchProduct);
+    if (n) return { n, source: 'product' };
+  }
+  const fromProduct = ing.product ? productNutrition(ing, ing.product) : null;
+  if (fromProduct && !ing.manual) return { n: fromProduct, source: 'product' };
+  const auto = fromProduct ?? estimateNutrition(ing);
   const m = ing.manual ?? {};
   const manualMacro = MACRO_KEYS.some((k) => has(m[k]));
   if (!has(m.kcal) && !manualMacro) return auto && { n: auto, source: 'auto' };
@@ -338,16 +374,19 @@ export type RecipeNutrition = {
   counted: number;
   /** Ingredients using values typed in by the user. */
   manual: number;
+  /** Ingredients whose nutrition came from a scanned product. */
+  scanned: number;
 };
 
-export function recipeNutrition(ingredients: Ingredient[], servings: number): RecipeNutrition {
+export function recipeNutrition(ingredients: Ingredient[], servings: number, batchProducts?: Record<string, ProductRef>): RecipeNutrition {
   const total = zero();
   const optional = zero();
   const unknown: string[] = [];
   let counted = 0;
   let manual = 0;
+  let scanned = 0;
   for (const ing of ingredients) {
-    const r = resolveNutrition(ing);
+    const r = resolveNutrition(ing, batchProducts?.[ing.id]);
     if (!r) {
       // "salt, to taste" has no amount, so there's nothing to count.
       if (!ing.optional && ing.qty) unknown.push(ing.name);
@@ -355,9 +394,10 @@ export function recipeNutrition(ingredients: Ingredient[], servings: number): Re
     }
     addInto(ing.optional ? optional : total, r.n);
     if (!ing.optional) counted++;
-    if (r.source !== 'auto') manual++;
+    if (r.source === 'manual' || r.source === 'mixed') manual++;
+    if (r.source === 'product') scanned++;
   }
-  return { total, perServing: scaleNutrition(total, 1 / Math.max(1, servings)), optional, unknown, counted, manual };
+  return { total, perServing: scaleNutrition(total, 1 / Math.max(1, servings)), optional, unknown, counted, manual, scanned };
 }
 
 /** Calories only (kept for the list screen and older callers). */

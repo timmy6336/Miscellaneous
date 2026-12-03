@@ -1,7 +1,8 @@
 // Pure operations on recipes: creating, logging "made it", planning.
 
 import { ParsedRecipe } from './parse';
-import { newId, Recipe } from './types';
+import { Batch, Macros, newId, ProductRef, Recipe } from './types';
+import { recipeNutrition } from './nutrition';
 import { formatQty, unitLabel } from './units';
 
 export function emptyRecipe(now = Date.now()): Recipe {
@@ -215,3 +216,29 @@ export function pickRecipe(recipes: Recipe[], today: string, rand = Math.random)
 }
 
 export const formatMinutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+
+// ---------------------------------------------------------------------------
+// Batches: a time you made it, with the exact products scanned
+
+const mid = (e: { min: number; max: number }) => (e.min + e.max) / 2;
+
+export function makeBatch(r: Recipe, opts: { date: string; servings: number; products: Record<string, ProductRef> }, now = Date.now()): Batch {
+  const n = recipeNutrition(r.ingredients, opts.servings, opts.products);
+  const m = (x: typeof n.total): Macros => ({ kcal: mid(x.kcal), protein: mid(x.protein), carbs: mid(x.carbs), fat: mid(x.fat) });
+  return { id: newId(), date: opts.date, servings: opts.servings, products: opts.products, total: m(n.total), perServing: m(n.perServing), unknown: n.unknown, createdAt: now };
+}
+
+/** Saves a batch (newest first) and marks the recipe made that day. */
+export function addBatch(r: Recipe, b: Batch): Recipe {
+  return markMade({ ...r, batches: [b, ...(r.batches ?? [])].sort((a, c) => c.date.localeCompare(a.date) || c.createdAt - a.createdAt) }, b.date);
+}
+
+export const removeBatch = (r: Recipe, id: string): Recipe => ({ ...r, batches: (r.batches ?? []).filter((b) => b.id !== id), updatedAt: Date.now() });
+
+/** The most recent batch made on or before `today`, if it's recent enough that you're probably still eating it. */
+export function currentBatch(r: Recipe, today: string, maxDays = 10): Batch | null {
+  const b = (r.batches ?? []).find((x) => x.date <= today);
+  if (!b) return null;
+  const days = (Date.parse(today) - Date.parse(b.date)) / 86_400_000;
+  return days <= maxDays ? b : null;
+}

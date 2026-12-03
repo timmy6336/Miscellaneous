@@ -18,6 +18,38 @@ export type Ingredient = {
    * set here replaces the automatic estimate; blank fields stay automatic.
    */
   manual?: ManualNutrition | null;
+  /** A scanned product used for this ingredient's nutrition (the one you usually buy). */
+  product?: ProductRef | null;
+};
+
+/** The parts of a scanned product needed to work out nutrition. */
+export type ProductRef = {
+  barcode: string;
+  name: string;
+  brand: string | null;
+  /** Per 100 g (or 100 ml for drinks). */
+  per100: Macros;
+  unit: 'g' | 'ml';
+  /** Grams/ml in one serving and in the whole package, if known. */
+  servingG: number | null;
+  packageG: number | null;
+};
+
+/** One time you made the recipe, with the exact products used. */
+export type Batch = {
+  id: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  /** How many servings this batch made. */
+  servings: number;
+  /** Ingredient id -> product used this time (others used the recipe's defaults). */
+  products: Record<string, ProductRef>;
+  /** Nutrition worked out when it was saved. */
+  total: Macros;
+  perServing: Macros;
+  /** Ingredients that couldn't be counted. */
+  unknown: string[];
+  createdAt: number;
 };
 
 export type ManualNutrition = { kcal?: number; protein?: number; carbs?: number; fat?: number };
@@ -50,6 +82,8 @@ export type Recipe = {
   cookMinutes?: number | null;
   /** Local file URI of a photo of the dish. */
   photo?: string | null;
+  /** Batches you logged with scanned ingredients, newest first. */
+  batches?: Batch[];
 };
 
 /** Calories and macros as plain numbers (grams for macros). */

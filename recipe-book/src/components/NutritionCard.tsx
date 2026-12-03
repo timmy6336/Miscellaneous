@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatCalories, formatGrams, macroSplit, Nutrition, recipeNutrition, resolveNutrition, scaleNutrition } from '../nutrition';
 import { Theme } from '../theme';
-import { Ingredient } from '../types';
+import { Ingredient, ProductRef } from '../types';
 import { Chip } from './ui';
 
 const midpoint = (n: Nutrition): Nutrition => {
@@ -21,10 +21,10 @@ const MACROS = [
  * Calories and macros for a recipe: per serving or for the whole recipe
  * (scaled to the servings currently shown), plus a per-ingredient table.
  */
-export function NutritionCard({ t, ingredients, servings, shownServings }: { t: Theme; ingredients: Ingredient[]; servings: number; shownServings: number }) {
+export function NutritionCard({ t, ingredients, servings, shownServings, products, header }: { t: Theme; ingredients: Ingredient[]; servings: number; shownServings: number; products?: Record<string, ProductRef>; header?: React.ReactNode }) {
   const [mode, setMode] = useState<'serving' | 'total'>('serving');
   const [details, setDetails] = useState(false);
-  const n = useMemo(() => recipeNutrition(ingredients, servings), [ingredients, servings]);
+  const n = useMemo(() => recipeNutrition(ingredients, servings, products), [ingredients, servings, products]);
   const scale = shownServings / Math.max(1, servings);
 
   if (n.counted === 0) {
@@ -40,6 +40,7 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
 
   return (
     <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+      {header}
       <View style={styles.top}>
         <Text style={[styles.title, { color: t.text }]}>Nutrition</Text>
         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -107,17 +108,17 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
             ))}
           </View>
           {ingredients.map((ing) => {
-            const r = resolveNutrition(ing);
+            const r = resolveNutrition(ing, products?.[ing.id]);
             // Middle of each range keeps the table on one line per ingredient.
             const s = r && midpoint(scaleNutrition(r.n, scale));
             const m = ing.manual ?? {};
             // Values typed in by the user are highlighted.
             const color = (manual: boolean) => (manual ? t.accent : t.text);
-            const kcalManual = m.kcal !== undefined || (r?.source !== 'auto' && m.kcal === undefined && ['protein', 'carbs', 'fat'].some((k) => k in m));
+            const kcalManual = r?.source !== 'product' && (m.kcal !== undefined || (r?.source !== 'auto' && m.kcal === undefined && ['protein', 'carbs', 'fat'].some((k) => k in m)));
             return (
               <View key={ing.id} style={[styles.tr, { borderColor: t.border }]}>
                 <Text style={[styles.tdName, { color: ing.optional ? t.muted : t.text }]} numberOfLines={2}>
-                  {r && r.source !== 'auto' ? '✎ ' : ''}
+                  {r?.source === 'product' ? '📦 ' : r && r.source !== 'auto' ? '✎ ' : ''}
                   {ing.name}
                   {ing.optional ? ' (opt.)' : ''}
                 </Text>
@@ -135,8 +136,8 @@ export function NutritionCard({ t, ingredients, servings, shownServings }: { t: 
             );
           })}
           <Text style={[styles.foot, { color: t.faint }]}>
-            Grams of protein (P), carbs (C) and fat (F); where an amount is a range, the middle is shown. Estimates from typical values; ✎ and
-            highlighted numbers are ones you entered.
+            Grams of protein (P), carbs (C) and fat (F); where an amount is a range, the middle is shown. Estimates from typical values; 📦 = from a
+            scanned product's label; ✎ and highlighted numbers are ones you entered.
           </Text>
         </View>
       )}

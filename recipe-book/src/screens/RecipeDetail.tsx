@@ -11,7 +11,7 @@ import { relative, shortDate } from '../dates';
 import { mealForTime } from '../log';
 import { formatCalories, resolveNutrition } from '../nutrition';
 import { choosePhoto, deletePhoto } from '../photos';
-import { duplicateRecipe, formatMinutes, lastMade, markMade, nextPlanned, plan, recipeToText, unmarkMade, unplan } from '../recipes';
+import { currentBatch, duplicateRecipe, formatMinutes, lastMade, markMade, nextPlanned, plan, recipeToText, removeBatch, unmarkMade, unplan } from '../recipes';
 import { addIngredients } from '../shopping';
 import { useStore } from '../store';
 import { shadow, Theme } from '../theme';
@@ -19,7 +19,7 @@ import { Ingredient, Recipe } from '../types';
 import { formatQty, unitLabel } from '../units';
 import { CookMode } from './CookMode';
 
-export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Recipe; onBack: () => void; onEdit: () => void; onOpen: (id: string) => void }) {
+export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen, onBatch }: { recipe: Recipe; onBack: () => void; onEdit: () => void; onOpen: (id: string) => void; onBatch: () => void }) {
   const { t, today, settings, updateSettings, upsertRecipe: onChange, deleteRecipe, shopping, setShopping } = useStore();
   const insets = useSafeAreaInsets();
   const [servings, setServings] = useState(r.servings);
@@ -28,6 +28,9 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Re
   const [cooking, setCooking] = useState(false);
   const [logging, setLogging] = useState(false);
   const [menu, setMenu] = useState(false);
+  const batch = currentBatch(r, today);
+  const [nutSource, setNutSource] = useState<'batch' | 'estimate'>('batch');
+  const showBatch = !!batch && nutSource === 'batch';
   const scale = servings / Math.max(1, r.servings);
   const last = lastMade(r);
   const next = nextPlanned(r, today);
@@ -111,6 +114,7 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Re
           <View style={styles.quick}>
             <Quick t={t} icon="play" label="Cook" onPress={() => setCooking(true)} primary />
             <Quick t={t} icon="restaurant-outline" label="Log meal" onPress={() => setLogging(true)} />
+            <Quick t={t} icon="barcode-outline" label="Log batch" onPress={onBatch} />
             <Quick t={t} icon="cart-outline" label="Shopping list" onPress={addToShopping} />
             <Quick t={t} icon="share-social-outline" label="Share" onPress={() => Share.share({ message: recipeToText(r), title: r.name })} />
           </View>
@@ -124,7 +128,33 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Re
             <Stat t={t} label="Next planned" value={next ? relative(next, today) : '—'} sub={next ? shortDate(next, today) : undefined} color={t.planned} />
           </View>
 
-          <NutritionCard t={t} ingredients={r.ingredients} servings={r.servings} shownServings={servings} />
+          <NutritionCard
+            t={t}
+            ingredients={r.ingredients}
+            servings={showBatch ? batch!.servings : r.servings}
+            shownServings={showBatch ? batch!.servings : servings}
+            products={showBatch ? batch!.products : undefined}
+            header={
+              batch ? (
+                <View style={{ marginBottom: 10 }}>
+                  <Segmented
+                    t={t}
+                    value={nutSource}
+                    onChange={setNutSource}
+                    options={[
+                      { value: 'batch', label: `Batch · ${shortDate(batch.date, today).replace(/^\w+, /, '')}` },
+                      { value: 'estimate', label: 'Recipe estimate' },
+                    ]}
+                  />
+                  {showBatch && (
+                    <Text style={{ color: t.muted, fontSize: 12, marginTop: 6 }}>
+                      Made {relative(batch.date, today)} · {batch.servings} servings · {Object.keys(batch.products).length} ingredient{Object.keys(batch.products).length === 1 ? '' : 's'} scanned. Logging a serving uses this batch.
+                    </Text>
+                  )}
+                </View>
+              ) : undefined
+            }
+          />
 
           <SectionTitle
             t={t}
@@ -227,9 +257,20 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Re
             <DateRow key={'p' + d} t={t} icon="calendar" color={t.planned} text={`Planned · ${shortDate(d, today)} (${relative(d, today)})`} onRemove={() => onChange(unplan(r, d))} />
           ))}
           {r.made.length === 0 && upcoming.length === 0 && <Text style={{ color: t.faint }}>Not made yet.</Text>}
-          {r.made.map((d) => (
-            <DateRow key={'m' + d} t={t} icon="checkmark-circle" color={t.made} text={`Made · ${shortDate(d, today)} (${relative(d, today)})`} onRemove={() => onChange(unmarkMade(r, d))} />
-          ))}
+          {r.made.map((d) => {
+            const bs = (r.batches ?? []).filter((b) => b.date === d);
+            return (
+              <View key={'m' + d}>
+                <DateRow t={t} icon="checkmark-circle" color={t.made} text={`Made · ${shortDate(d, today)} (${relative(d, today)})`} onRemove={() => onChange(bs.reduce((x, b) => removeBatch(x, b.id), unmarkMade(r, d)))} />
+                {bs.map((b) => (
+                  <Text key={b.id} style={{ color: t.muted, fontSize: 12.5, marginLeft: 28, marginTop: -2, marginBottom: 4 }}>
+                    📦 Batch: {b.servings} servings · {Math.round(b.perServing.kcal)} kcal · P {Math.round(b.perServing.protein)} g per serving
+                    {Object.keys(b.products).length ? ` · ${Object.keys(b.products).length} scanned` : ''}
+                  </Text>
+                ))}
+              </View>
+            );
+          })}
         </View>
       </ScrollView>
 
@@ -265,9 +306,17 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen }: { recipe: Re
         visible={cooking}
         onClose={() => setCooking(false)}
         onFinished={() => {
-          onChange(markMade(r, today));
           setCooking(false);
-          setLogging(true);
+          Alert.alert('Nice! 🎉', 'Scan the exact products you used so this batch’s nutrition is right?', [
+            {
+              text: 'Just log it',
+              onPress: () => {
+                onChange(markMade(r, today));
+                setLogging(true);
+              },
+            },
+            { text: 'Scan ingredients', onPress: onBatch },
+          ]);
         }}
       />
 

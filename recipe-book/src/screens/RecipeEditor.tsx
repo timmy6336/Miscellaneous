@@ -2,14 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Button, Chip, Field, IconButton, SectionTitle, Sheet, Stepper } from '../components/ui';
-import { estimateNutrition, formatCalories, formatGrams, parseManual, resolveNutrition } from '../nutrition';
+import { estimateNutrition, formatCalories, formatGrams, parseManual, productNutrition, resolveNutrition } from '../nutrition';
 import { parseIngredient, parseIngredientList, parseRecipe, parseSteps } from '../parse';
 import { CategoryPicker } from '../components/Categories';
 import { Cover } from '../components/visual';
+import { ProductPicker } from '../components/ProductPicker';
+import { toRef } from '../foodfacts';
 import { choosePhoto, deletePhoto } from '../photos';
 import { applyParsed, suggestCategories } from '../recipes';
 import { Theme } from '../theme';
-import { Ingredient, ManualNutrition, newId, Recipe, Step } from '../types';
+import { Ingredient, ManualNutrition, ProductRef, Recipe, Step, newId } from '../types';
 import { COMMON_UNITS, formatQty, matchQty, unitLabel } from '../units';
 
 type PasteMode = 'recipe' | 'ingredients' | 'steps';
@@ -169,6 +171,7 @@ export function RecipeEditor({
               </Text>
               {!!ing.note && <Text style={{ color: t.muted, fontSize: 13 }}>{ing.note}</Text>}
               {!!ing.manual && <Text style={{ color: t.accent, fontSize: 12 }}>✎ your nutrition values</Text>}
+              {!!ing.product && <Text style={{ color: t.accent, fontSize: 12 }} numberOfLines={1}>📦 {ing.product.name}</Text>}
             </Pressable>
             <IconButton t={t} icon="chevron-up" label="Move up" size={18} onPress={() => set({ ingredients: move(r.ingredients, i, -1) })} />
             <IconButton t={t} icon="chevron-down" label="Move down" size={18} onPress={() => set({ ingredients: move(r.ingredients, i, 1) })} />
@@ -261,10 +264,13 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
     fat: m0.fat?.toString() ?? '',
   });
 
+  const [product, setProduct] = useState<ProductRef | null>(initial.product ?? null);
+  const [picking, setPicking] = useState(false);
   const qty = amount.trim() ? matchQty(amount.trim())?.qty ?? null : null;
   const manualValues: ManualNutrition | null = manualOn ? parseManual(manual) : null;
-  const draft: Ingredient = { ...initial, qty, unit, name: name.trim(), note: note.trim() || null, optional, manual: manualValues };
-  const nut = estimateNutrition(draft);
+  const draft: Ingredient = { ...initial, qty, unit, name: name.trim(), note: note.trim() || null, optional, manual: manualValues, product };
+  const fromProduct = product ? productNutrition(draft, product) : null;
+  const nut = fromProduct ?? estimateNutrition(draft);
   const used = resolveNutrition(draft);
   const units = unit && !COMMON_UNITS.includes(unit) ? [...COMMON_UNITS, unit] : COMMON_UNITS;
 
@@ -304,10 +310,47 @@ function IngredientForm({ t, initial, onSave }: { t: Theme; initial: Ingredient;
         <Switch value={optional} onValueChange={setOptional} trackColor={{ true: t.accent }} />
       </View>
       <Text style={[styles.label, { color: t.muted, marginTop: 6 }]}>NUTRITION</Text>
+      {product ? (
+        <View style={[styles.product, { backgroundColor: t.accentSoft }]}>
+          <Text style={{ fontSize: 18 }}>📦</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={2}>
+              {product.name}
+              {product.brand ? <Text style={{ color: t.muted, fontWeight: '400' }}> · {product.brand}</Text> : null}
+            </Text>
+            <Text style={{ color: fromProduct ? t.text : t.error, fontSize: 12.5 }}>
+              {fromProduct
+                ? `From the label: ${formatCalories(fromProduct.kcal)} kcal · P ${formatGrams(fromProduct.protein)} · C ${formatGrams(fromProduct.carbs)} · F ${formatGrams(fromProduct.fat)} g`
+                : !qty
+                  ? 'Add an amount to count it.'
+                  : `Can't tell how much one ${unit ? unitLabel(unit, 1) : 'item'} of this weighs. Use g, oz, ml or cups, or can/package/serving.`}
+            </Text>
+            <Text style={{ color: t.muted, fontSize: 11.5 }}>Your usual product, used for estimates. You can scan the exact one each time you cook.</Text>
+          </View>
+          <View style={{ gap: 4 }}>
+            <IconButton t={t} icon="swap-horizontal" size={18} label="Change product" onPress={() => setPicking(true)} />
+            <IconButton t={t} icon="close" size={18} label="Remove product" onPress={() => setProduct(null)} />
+          </View>
+        </View>
+      ) : (
+        !picking && <Button t={t} kind="secondary" icon="barcode-outline" label="Scan the product you use" onPress={() => setPicking(true)} style={{ marginBottom: 10 }} />
+      )}
+      {picking && (
+        <ProductPicker
+          hint="Scan the package of the brand you usually buy. Its label will be used for this ingredient."
+          onCancel={() => setPicking(false)}
+          onPick={(p) => {
+            setProduct(toRef(p));
+            setPicking(false);
+          }}
+        />
+      )}
       <View style={[styles.row, { marginBottom: 4 }]}>
         <Ionicons name="flash-outline" size={16} color={t.muted} />
         <Text style={{ color: t.muted, flex: 1 }}>
-          {nut
+          {fromProduct
+            ? 'Using the scanned label (your own values below override it)'
+            : nut
             ? `Auto: ≈ ${formatCalories(nut.kcal)} kcal · P ${formatGrams(nut.protein)} · C ${formatGrams(nut.carbs)} · F ${formatGrams(nut.fat)} g`
             : !name
               ? 'Calories and macros are estimated automatically'
@@ -417,6 +460,7 @@ function PasteForm({ t, mode, onSubmit }: { t: Theme; mode: PasteMode; onSubmit:
 }
 
 const styles = StyleSheet.create({
+  product: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', borderRadius: 12, padding: 10, marginBottom: 10 },
   photo: { marginBottom: 16, marginTop: 14 },
   photoBadge: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 6 },

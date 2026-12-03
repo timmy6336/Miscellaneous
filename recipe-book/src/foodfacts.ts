@@ -1,6 +1,6 @@
 // Barcode lookups via Open Food Facts (free, open database of packaged foods).
 
-import { Macros } from './types';
+import { Macros, ProductRef } from './types';
 
 export type Product = {
   barcode: string;
@@ -14,6 +14,8 @@ export type Product = {
   servingLabel: string | null;
   /** "ml" for drinks. */
   unit: 'g' | 'ml';
+  /** Whole package size in g/ml ("400 g", "16 oz"), if known. */
+  packageG?: number | null;
   fetchedAt: number;
   /** You corrected the values; used instead of the database's from now on. */
   edited?: boolean;
@@ -65,7 +67,7 @@ export function parseProduct(barcode: string, json: any, now = Date.now()): Prod
   const unit = /\bml\b/i.test(servingLabel ?? '') || /\b(ml|cl|l)\b/i.test(p.quantity ?? '') ? 'ml' : 'g';
   const name = String(p.product_name || p.generic_name || p.product_name_en || '').trim() || 'Unnamed product';
   const brand = typeof p.brands === 'string' && p.brands.trim() ? p.brands.split(',')[0].trim() : null;
-  return { barcode, name, brand, per100, servingG: servingG || null, servingLabel, unit, fetchedAt: now };
+  return { barcode, name, brand, per100, servingG: servingG || null, servingLabel, unit, packageG: packageSize(p.product_quantity, p.quantity), fetchedAt: now };
 }
 
 /** Calories from macros (4/4/9) roughly match the stated calories. Fibre and alcohol make it inexact, so it's lenient. */
@@ -108,7 +110,22 @@ export function checkProduct(p: Product, grams = p.servingG ?? 100): Check | nul
   return { message: `These numbers look low: the macros only account for ${Math.round(fromMacros)} of ${Math.round(at.kcal)} kcal. Check them against the label.`, fix: null };
 }
 
-export const macrosFor = (p: Product, grams: number): Macros => ({
+/** "400 g", "1 L", "16 oz", "14 fl oz" -> grams/ml. */
+export function packageSize(productQuantity: unknown, quantity: unknown): number | null {
+  const pq = num(productQuantity);
+  if (pq && pq > 0) return pq;
+  if (typeof quantity !== 'string') return null;
+  const m = /(\d+(?:[.,]\d+)?)\s*(kg|g|mg|l|ml|cl|fl\.?\s*oz|oz|lb|lbs)\b/i.exec(quantity);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(',', '.'));
+  const u = m[2].toLowerCase().replace(/\s|\./g, '');
+  const f: Record<string, number> = { kg: 1000, g: 1, mg: 0.001, l: 1000, ml: 1, cl: 10, floz: 29.57, oz: 28.35, lb: 453.6, lbs: 453.6 };
+  return f[u] ? v * f[u] : null;
+}
+
+export const toRef = (p: Product): ProductRef => ({ barcode: p.barcode, name: p.name, brand: p.brand, per100: p.per100, unit: p.unit, servingG: p.servingG, packageG: p.packageG ?? null });
+
+export const macrosFor = (p: Pick<Product, 'per100'>, grams: number): Macros => ({
   kcal: (p.per100.kcal * grams) / 100,
   protein: (p.per100.protein * grams) / 100,
   carbs: (p.per100.carbs * grams) / 100,
@@ -123,7 +140,7 @@ export class LookupError extends Error {}
 export async function lookupBarcode(barcode: string): Promise<Product | null> {
   const code = cleanBarcode(barcode);
   if (code.length < 6) throw new LookupError('That doesn’t look like a barcode.');
-  const url = `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_en,generic_name,brands,nutriments,serving_size,serving_quantity,quantity`;
+  const url = `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_en,generic_name,brands,nutriments,serving_size,serving_quantity,quantity,product_quantity`;
   let res: Response;
   try {
     const ctrl = new AbortController();

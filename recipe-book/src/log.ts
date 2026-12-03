@@ -3,7 +3,7 @@
 import { addDays, daysBetween } from './dates';
 import { Nutrition, recipeNutrition, resolveNutrition } from './nutrition';
 import { parseIngredient } from './parse';
-import { Ingredient, LogEntry, Macros, Meal, newId, Recipe } from './types';
+import { Batch, Ingredient, LogEntry, Macros, Meal, newId, Recipe } from './types';
 
 export const DEFAULT_GOALS: Macros = { kcal: 2000, protein: 120, carbs: 220, fat: 67 };
 
@@ -33,10 +33,10 @@ export function mealForTime(d: Date): Meal {
   return 'snack';
 }
 
-/** Per-serving nutrition of a recipe (middle of its ranges). */
-export const recipeServingMacros = (r: Recipe): Macros => toMacros(recipeNutrition(r.ingredients, r.servings).perServing);
+/** Per-serving nutrition of a recipe: from a batch if given, else the recipe estimate (middle of its ranges). */
+export const recipeServingMacros = (r: Recipe, batch?: Batch | null): Macros => batch?.perServing ?? toMacros(recipeNutrition(r.ingredients, r.servings).perServing);
 
-export function recipeEntry(r: Recipe, servings: number, meal: Meal, date: string, now = Date.now()): LogEntry {
+export function recipeEntry(r: Recipe, servings: number, meal: Meal, date: string, now = Date.now(), batch?: Batch | null): LogEntry {
   return {
     id: newId(),
     date,
@@ -44,7 +44,8 @@ export function recipeEntry(r: Recipe, servings: number, meal: Meal, date: strin
     name: r.name,
     recipeId: r.id,
     servings,
-    macros: scaleMacros(recipeServingMacros(r), servings),
+    detail: batch ? `from your ${batch.date.slice(5).replace('-', '/')} batch` : null,
+    macros: scaleMacros(recipeServingMacros(r, batch), servings),
     createdAt: now,
   };
 }
