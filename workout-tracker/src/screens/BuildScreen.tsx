@@ -10,11 +10,12 @@ import { substitutes } from '../equipment';
 import { MUSCLE_LABEL } from '../exercises';
 import { FOCUS, generateWorkout, Generated, toRoutine } from '../generator';
 import { useStore } from '../store';
+import { formatDuration, warmupFor } from '../stretching';
 import { GOALS, schemeFor } from '../training';
 import { shadow } from '../theme';
 import { Exercise, Routine } from '../types';
 
-export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { onBack: () => void; onStart: (r: Routine) => void; onEquipment: () => void; onOpenExercise: (id: string) => void }) {
+export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { onBack: () => void; onStart: (r: Routine, warmup: boolean) => void; onEquipment: () => void; onOpenExercise: (id: string) => void }) {
   const store = useStore();
   const { t, settings, updateSettings, location, profile, library, byId, workouts, routines, today } = store;
   const insets = useSafeAreaInsets();
@@ -36,6 +37,9 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
   const setList = (l: Generated['exercises']) => setEdits({ base: key, list: l });
   const g = GOALS[profile.goal];
   const routine = (): Routine => toRoutine({ ...gen, exercises: list }, name.trim() || gen.title);
+  // Warm-up for exactly this list (updates as you shuffle, swap or remove).
+  const [warmup, setWarmup] = useState(true);
+  const warm = useMemo(() => warmupFor(list.map((x) => ({ exerciseId: x.exercise.id, sets: x.sets })), byId, library, location), [list, byId, library, location]);
 
   const swap = (i: number) => {
     const cur = list[i].exercise;
@@ -125,11 +129,21 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
             <Text style={{ color: t.accent, fontWeight: '700' }}>Add an exercise</Text>
           </Pressable>
         </View>
+        <Pressable onPress={() => setWarmup(!warmup)} style={[styles.warm, { backgroundColor: warmup ? t.energySoft : t.inputBg }]} accessibilityRole="checkbox" accessibilityState={{ checked: warmup }}>
+          <Ionicons name={warmup ? 'checkbox' : 'square-outline'} size={22} color={warmup ? t.energy : t.muted} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>🔥 Warm up first · {formatDuration(warm.seconds)}</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }} numberOfLines={2}>
+              {warm.items.map((i) => byId.get(i.exerciseId)?.name).join(', ')}
+            </Text>
+          </View>
+        </Pressable>
+        <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>A cool-down for whatever you actually do is offered when you finish.</Text>
         <Button t={t} kind="ghost" icon="bookmark-outline" label="Save as a routine" disabled={!list.length} onPress={() => (setName(gen.title), setNaming(true))} style={{ marginTop: 8 }} />
       </ScrollView>
 
       <View style={[styles.bottom, { backgroundColor: t.bg, borderColor: t.border, paddingBottom: insets.bottom + 12 }]}>
-        <Button t={t} icon="play" label={`Start · ${list.length} exercises`} disabled={!list.length} onPress={() => onStart({ ...routine(), id: '' })} />
+        <Button t={t} icon="play" label={`Start · ${list.length} exercises`} disabled={!list.length} onPress={() => onStart({ ...routine(), id: '' }, warmup)} />
       </View>
 
       <ExercisePicker
@@ -168,5 +182,6 @@ const styles = StyleSheet.create({
   shuffle: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7 },
   ex: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingTop: 12 },
+  warm: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12, marginTop: 14 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
 });

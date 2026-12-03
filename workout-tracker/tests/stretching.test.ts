@@ -62,3 +62,32 @@ test('cool-down after legs: held stretches, mostly legs and hips, head-to-toe or
   const different = planStretches({ kind: 'post', muscles: musclesFor(lowerA), minutes: 8, location: home, seed: 9 }, BUNDLED);
   assert.notDeepEqual(different.items.map((i) => i.exerciseId), p.items.map((i) => i.exerciseId));
 });
+
+test('built workouts get matching warm-ups and cool-downs', async () => {
+  const { generateWorkout, toRoutine: genRoutine } = await import('../src/generator');
+  const { startWorkout } = await import('../src/session');
+  const { warmupFor, cooldownFor, cooldownMinutes } = await import('../src/stretching');
+  const today = '2026-12-03';
+  const now = Date.parse(today + 'T17:00:00');
+  const lower = ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'];
+  for (const focus of ['upper', 'push', 'pull', 'arms', 'lower'] as const) {
+    const g = generateWorkout({ count: 5, focus, location: home, goal: 'muscle', experience: 'intermediate', seed: 1 }, { library: BUNDLED, byId: lib, workouts: [], routines: [], today, now });
+    const w = startWorkout({ ...genRoutine(g), id: '' }, lib, { workouts: [], goal: 'muscle', units: 'imperial', today, now, location: home });
+    assert.equal(w.routineId, null);
+    const warm = warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), lib, BUNDLED, home);
+    assert.ok(warm.seconds >= 4 * 60, `${focus} warm-up only ${warm.seconds}s`);
+    assert.ok(warm.items.every((i) => stretchType(ex(i.exerciseId)) === 'dynamic'));
+    // Finish having done only the first two exercises.
+    w.exercises.forEach((e, k) => e.sets.forEach((s) => (s.done = k < 2)));
+    w.endedAt = now + 3600e3;
+    const cool = cooldownFor(w, lib, BUNDLED, home);
+    const cools = cool.items.map((i) => ex(i.exerciseId));
+    assert.ok(cools.length >= 3 && cools.every((e) => stretchType(e) === 'static'));
+    const worked = new Set(w.exercises.slice(0, 2).flatMap((e) => [...ex(e.exerciseId).primary, ...ex(e.exerciseId).secondary]));
+    const relevant = cools.filter((e) => e.primary.some((m) => worked.has(m)) || e.secondary.some((m) => worked.has(m))).length;
+    assert.ok(relevant / cools.length >= 0.75, `${focus}: ${relevant}/${cools.length} relevant: ${cools.map((e) => e.name).join(', ')}`);
+    if (focus !== 'lower') assert.ok(cools.every((e) => !e.primary.every((m) => lower.includes(m))), `${focus} cool-down has leg stretches: ${cools.map((e) => e.name).join(', ')}`);
+  }
+  assert.equal(cooldownMinutes(new Map([['biceps', 3]])), 5);
+  assert.ok(cooldownMinutes(new Map([['chest', 6], ['lats', 6], ['quadriceps', 6], ['hamstrings', 6], ['shoulders', 6], ['glutes', 6]])) >= 8);
+});

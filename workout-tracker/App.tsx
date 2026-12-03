@@ -18,6 +18,7 @@ import { StretchBuilder, BuildParams } from './src/screens/StretchBuilder';
 import { StretchPlayer } from './src/screens/StretchPlayer';
 import { StretchSession } from './src/screens/WorkoutScreen';
 import { startWorkout } from './src/session';
+import { warmupFor } from './src/stretching';
 import { StoreProvider, useStore } from './src/store';
 import { Theme } from './src/theme';
 import { Routine } from './src/types';
@@ -59,7 +60,7 @@ function Main() {
   const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   const openExercise = (id: string) => push({ name: 'exercise', id });
 
-  const start = (routine: Routine | null) => {
+  const start = (routine: Routine | null, opts: { warmup?: boolean } = {}) => {
     if (active) {
       Alert.alert('A workout is already running', `Finish or discard “${active.name}” first.`, [
         { text: 'Cancel', style: 'cancel' },
@@ -67,9 +68,17 @@ function Main() {
       ]);
       return;
     }
-    store.upsertWorkout(startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location }));
+    const w = startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location });
+    store.upsertWorkout(w);
+    // Warm up for exactly these exercises first (a linked saved warm-up wins); closing it lands in the workout.
+    const saved = routine?.warmupId && routine.warmupId !== 'none' ? store.stretches.find((s) => s.id === routine.warmupId) : null;
+    const warm: StretchSession | null = !opts.warmup
+      ? null
+      : saved
+        ? { items: saved.items, name: saved.name, kind: 'pre', workoutId: w.id }
+        : { ...warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, store.library, store.location), workoutId: w.id };
     // Starting from the builder replaces it with the workout.
-    setStack((s) => [...s.filter((r) => r.name !== 'build'), { name: 'workout' }]);
+    setStack((s) => [...s.filter((r) => r.name !== 'build'), { name: 'workout' }, ...(warm ? [{ name: 'stretchPlay' as const, session: warm }] : [])]);
   };
 
   useEffect(() => {
@@ -114,7 +123,7 @@ function Main() {
   } else if (top?.name === 'exercise' && byId.get(top.id)) {
     screen = <ExerciseDetail key={top.id} exercise={byId.get(top.id)!} onBack={pop} />;
   } else if (top?.name === 'build') {
-    screen = <BuildScreen onBack={pop} onStart={start} onEquipment={() => push({ name: 'equipment' })} onOpenExercise={openExercise} />;
+    screen = <BuildScreen onBack={pop} onStart={(r, warmup) => start(r, { warmup })} onEquipment={() => push({ name: 'equipment' })} onOpenExercise={openExercise} />;
   } else if (top?.name === 'equipment') {
     screen = <EquipmentScreen onBack={pop} />;
   } else if (top?.name === 'routine') {

@@ -121,6 +121,19 @@ function rng(seed: number) {
   };
 }
 
+const UPPER: Muscle[] = ['shoulders', 'chest', 'traps', 'lats', 'middle back', 'triceps', 'biceps', 'forearms', 'neck'];
+const LOWER: Muscle[] = ['glutes', 'abductors', 'adductors', 'quadriceps', 'hamstrings', 'calves'];
+/** Fraction of the (weighted) muscles that are in this group. */
+function share(m: Map<Muscle, number>, group: Muscle[]): number {
+  let inG = 0;
+  let all = 0;
+  for (const [k, v] of m) {
+    all += v;
+    if (group.includes(k)) inG += v;
+  }
+  return all ? inG / all : 1;
+}
+
 const GENERIC = new Set(['stretch', 'pose', 'the', 'a', 'side', 'standing', 'seated', 'lying', 'on', 'your', 'with', 'and', 'to', 'of', 'front', 'back', 'one', 'two', 'leg', 'arm', 'dynamic', 'stretches', 'body', 'over', 'up', 'down', 'half', 'extended', 'upper', 'lower', 'against', 'wall', 'hands', 'elbows', 'floor', 'knee', 'circles']);
 /** Distinctive words of a name ("King Pigeon Pose (Eka…)" -> king, pigeon). */
 const stems = (e: Exercise) => new Set(e.name.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !GENERIC.has(w)).map((w) => w.replace(/s$/, '')));
@@ -143,9 +156,18 @@ export function planStretches(
   const max = Math.max(1, ...opts.muscles.values());
   const w = new Map<Muscle, number>();
   for (const m of ORDER) w.set(m, (opts.muscles.get(m) ?? 0) / max);
-  const base = opts.kind === 'post' && opts.muscles.size ? 0.5 : 1; // after a workout, mostly what you worked
-  for (const [m, b] of [['hamstrings', 0.25], ['glutes', 0.2], ['middle back', 0.2], ['shoulders', 0.15], ['lower back', 0.15], ['quadriceps', 0.15], ['chest', 0.1]] as [Muscle, number][])
-    w.set(m, Math.max(w.get(m)!, b * base));
+  // A little baseline for muscles almost everyone benefits from loosening, but
+  // only in the half of the body being trained (no hamstring stretches after arms).
+  const targeted = opts.muscles.size > 0;
+  const upperShare = targeted ? share(opts.muscles, UPPER) : 1;
+  const lowerShare = targeted ? share(opts.muscles, LOWER) : 1;
+  const base = opts.kind === 'post' && targeted ? 0.5 : 1;
+  for (const [m, b] of [['hamstrings', 0.25], ['glutes', 0.2], ['middle back', 0.2], ['shoulders', 0.15], ['lower back', 0.15], ['quadriceps', 0.15], ['chest', 0.1]] as [Muscle, number][]) {
+    const half = UPPER.includes(m) ? upperShare : LOWER.includes(m) ? lowerShare : 1;
+    // Warm-ups still loosen the whole body a bit; cool-downs stick to what you worked.
+    const regionFactor = opts.kind === 'pre' ? Math.max(0.6, Math.min(1, half * 2)) : Math.min(1, half * 2);
+    w.set(m, Math.max(w.get(m)!, b * base * regionFactor));
+  }
   w.set('neck', Math.min(w.get('neck')!, 0.1));
   const exclude = new Set(opts.exclude ?? []);
   const pool = library.filter(
@@ -157,7 +179,8 @@ export function planStretches(
   const add = (e: Exercise) => {
     items.push({ exerciseId: e.id, seconds: defaultSeconds(e, opts.kind), sides: sidesOf(e) });
     chosen.push(e);
-    for (const m of e.primary) w.set(m, w.get(m)! * 0.3);
+    // Covered muscles need less, but a big muscle worked hard can take a second stretch.
+    for (const m of e.primary) w.set(m, w.get(m)! * (opts.kind === 'pre' ? 0.3 : 0.45));
     for (const m of e.secondary) w.set(m, w.get(m)! * 0.7);
   };
   if (opts.kind === 'pre') {
@@ -165,22 +188,26 @@ export function planStretches(
     if (raiser) add(raiser);
   }
   while (totalSeconds(items) < budget - 15) {
-    let best: { e: Exercise; s: number } | null = null;
+    let best: { e: Exercise; s: number; relevance: number } | null = null;
     for (const e of pool) {
       if (chosen.includes(e) || RAISERS.includes(e.id)) continue;
       let s = 0;
       for (const m of e.primary) s += w.get(m) ?? 0;
       for (const m of e.secondary) s += (w.get(m) ?? 0) * 0.35;
-      if (s < 0.12) continue;
-      if (FAVOURITES.has(e.id)) s += 0.3;
+      if (s < (targeted && opts.kind !== 'pre' ? 0.2 : 0.12)) continue;
+      const relevance = s;
+      // Well-known stretches get a nudge, but only in proportion to how relevant they are.
+      if (FAVOURITES.has(e.id)) s += 0.3 * Math.min(1, relevance / 0.5);
       // Variety: not three pigeon poses in a row.
       const st = stems(e);
       if (chosen.some((c) => [...stems(c)].some((w) => st.has(w)))) s -= 0.6;
       if (e.level === 'expert') s -= 0.3;
       s += rand() * 0.25;
-      if (!best || s > best.s) best = { e, s };
+      if (!best || s > best.s) best = { e, s, relevance };
     }
     if (!best) break;
+    // Better a slightly shorter session than padding it with stretches for muscles you didn't use.
+    if (targeted && opts.kind !== 'pre' && items.length >= 4 && best.relevance < 0.2) break;
     const next = { exerciseId: best.e.id, seconds: defaultSeconds(best.e, opts.kind), sides: sidesOf(best.e) } as StretchItem;
     if (items.length >= 3 && totalSeconds([...items, next]) > budget + 45) break;
     add(best.e);
@@ -208,3 +235,25 @@ export const newStretchRoutine = (name: string, kind: StretchKind, items: Stretc
 export const formatDuration = (sec: number) => (sec < 60 ? `${sec} s` : `${Math.round(sec / 60)} min`);
 
 export { APP_STRETCHES };
+
+// ---------------------------------------------------------------------------
+// Ready-made sessions for a workout
+
+/** Cool-downs get longer the more muscle groups you trained: 5-10 minutes. */
+export function cooldownMinutes(muscles: Map<Muscle, number>): number {
+  const main = [...muscles.entries()].filter(([, v]) => v >= 2).length;
+  return Math.max(5, Math.min(10, 3 + main));
+}
+
+/** The warm-up for a set of exercises (a routine, a built workout, or one in progress). */
+export function warmupFor(list: { exerciseId: string; sets: number }[], byId: Map<string, Exercise>, library: Exercise[], location: Location | null, minutes = 6) {
+  const p = planStretches({ kind: 'pre', muscles: musclesOf(list, byId), minutes, location }, library);
+  return { items: p.items, name: p.title, kind: 'pre' as const, seconds: p.seconds };
+}
+
+/** The cool-down for a finished workout (only the sets you did count). */
+export function cooldownFor(w: Workout, byId: Map<string, Exercise>, library: Exercise[], location: Location | null) {
+  const m = workoutMuscles(w, byId);
+  const p = planStretches({ kind: 'post', muscles: m, minutes: cooldownMinutes(m), location }, library);
+  return { items: p.items, name: p.title, kind: 'post' as const, workoutId: w.id, seconds: p.seconds };
+}

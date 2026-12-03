@@ -43,7 +43,9 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
 
   const [kind, setKind] = useState<StretchKind>(editing?.kind ?? params.kind ?? 'pre');
   // What it's for: a routine (warm-up), a finished workout (cool-down), or nothing (general).
-  const defaultRoutine = params.routineId ?? active?.routineId ?? recommend(routines, workouts, byId, today, Date.now()).routine?.id ?? null;
+  // Warming up for the workout in progress (built or from a routine) unless told otherwise.
+  const [forActive, setForActive] = useState(!!active && (params.routineId === undefined || params.routineId === active.routineId));
+  const defaultRoutine = params.routineId ?? recommend(routines, workouts, byId, today, Date.now()).routine?.id ?? null;
   const [routineId, setRoutineId] = useState<string | null>(defaultRoutine);
   const [workoutId, setWorkoutId] = useState<string | null>(params.workoutId ?? finished[0]?.id ?? null);
   const [minutes, setMinutes] = useState(kind === 'mobility' ? 15 : kind === 'pre' ? 6 : 8);
@@ -53,7 +55,7 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
 
   const target = useMemo(() => {
     if (kind === 'pre') {
-      if (active && (!routineId || routineId === active.routineId)) return { muscles: musclesOf(active.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId), label: active.name };
+      if (active && forActive) return { muscles: musclesOf(active.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId), label: active.name };
       const r = routines.find((x) => x.id === routineId);
       return r ? { muscles: musclesOf(r.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets })), byId), label: r.name } : { muscles: new Map<Muscle, number>(), label: 'General' };
     }
@@ -63,7 +65,7 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
     }
     const week = weeklySets(workouts, byId, today);
     return { muscles: new Map(Object.entries(week) as [Muscle, number][]), label: 'This week' };
-  }, [kind, routineId, workoutId, active, routines, finished, workouts, byId, today]);
+  }, [kind, routineId, workoutId, active, forActive, routines, finished, workouts, byId, today]);
 
   const plan = useMemo(() => planStretches({ kind, muscles: target.muscles, minutes, location, seed }, library), [kind, target, minutes, location, seed, library]);
   const items = custom ?? plan.items;
@@ -119,15 +121,15 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
           <Field t={t} label="Name" value={name} onChangeText={setName} style={{ marginTop: 6 }} />
         ) : (
           <>
-            {kind === 'pre' && routines.length > 0 && (
+            {kind === 'pre' && (routines.length > 0 || !!active) && (
               <>
                 <Text style={[styles.label, { color: t.muted }]}>WARMING UP FOR</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {active && <Chip t={t} label={`▶ ${active.name}`} on={routineId === active.routineId || (!active.routineId && routineId == null)} onPress={() => (setRoutineId(active.routineId), setCustom(null))} />}
+                  {active && <Chip t={t} label={`▶ ${active.name} (now)`} on={forActive} onPress={() => (setForActive(true), setCustom(null))} />}
                   {routines.map((r) => (
-                    <Chip key={r.id} t={t} label={r.name} on={routineId === r.id} onPress={() => (setRoutineId(r.id), setCustom(null))} />
+                    <Chip key={r.id} t={t} label={r.name} on={!forActive && routineId === r.id} onPress={() => (setForActive(false), setRoutineId(r.id), setCustom(null))} />
                   ))}
-                  <Chip t={t} label="General" on={routineId == null && !active} onPress={() => (setRoutineId(null), setCustom(null))} />
+                  <Chip t={t} label="General" on={!forActive && routineId == null} onPress={() => (setForActive(false), setRoutineId(null), setCustom(null))} />
                 </ScrollView>
               </>
             )}

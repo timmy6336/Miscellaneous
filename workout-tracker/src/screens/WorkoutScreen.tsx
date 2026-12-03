@@ -3,14 +3,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { equipmentLabel, isAvailable, missingFor, substitutes } from '../equipment';
 import { isBodyweight } from '../exercises';
-import { formatDuration, musclesOf, planStretches, StretchItem, StretchKind, totalSeconds, workoutMuscles } from '../stretching';
+import { cooldownFor, formatDuration, StretchItem, StretchKind, totalSeconds, warmupFor } from '../stretching';
 import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
 import { activeMinutes, newRecords, volumeOf, workoutCalories } from '../training';
@@ -36,6 +36,13 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
   const rang = useRef(false);
   const ctx = { workouts, goal: profile.goal, units: u, today, location };
   const routine = routines.find((r) => r.id === w.routineId);
+  // Worked out once per set of exercises, not on every timer tick.
+  const exerciseKey = w.exercises.map((e) => `${e.exerciseId}:${e.sets.length}`).join(',');
+  const autoWarmup = useMemo(
+    () => warmupFor(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId, library, location),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exerciseKey, byId, library, location],
+  );
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -108,12 +115,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 140 + insets.bottom }} keyboardShouldPersistTaps="handled">
         {doneSets === 0 && routine?.warmupId !== 'none' && !store.stretchLogs.some((l) => l.workoutId === w.id && l.kind === 'pre') && (() => {
           const saved = routine?.warmupId ? store.stretches.find((s) => s.id === routine.warmupId) : null;
-          const session: StretchSession = saved
-            ? { items: saved.items, name: saved.name, kind: 'pre', workoutId: w.id }
-            : (() => {
-                const p = planStretches({ kind: 'pre', muscles: musclesOf(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId), minutes: 6, location }, library);
-                return { items: p.items, name: p.title, kind: 'pre' as const, workoutId: w.id };
-              })();
+          const session: StretchSession = saved ? { items: saved.items, name: saved.name, kind: 'pre', workoutId: w.id } : { ...autoWarmup, workoutId: w.id };
           return (
             <View style={[styles.warm, { backgroundColor: t.energySoft }]}>
               <Text style={{ fontSize: 24 }}>🔥</Text>
@@ -305,8 +307,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
           if (!cooldown) return onClose();
           const s = routine?.cooldownId ? store.stretches.find((x) => x.id === routine.cooldownId) : null;
           if (s) return onStretch({ items: s.items, name: s.name, kind: 'post', workoutId: saved.id }, true);
-          const p = planStretches({ kind: 'post', muscles: workoutMuscles(saved, byId), minutes: 6, location }, library);
-          onStretch({ items: p.items, name: p.title, kind: 'post', workoutId: saved.id }, true);
+          onStretch(cooldownFor(saved, byId, library, location), true);
         }}
       />
     </View>
@@ -419,7 +420,7 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
       <Field t={t} label="Average heart rate (optional, from a watch)" value={hr} onChangeText={setHr} keyboardType="number-pad" placeholder="e.g. 125 bpm — makes the calorie estimate more accurate" />
       <Pressable onPress={() => setCooldown(!cooldown)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }} accessibilityRole="checkbox" accessibilityState={{ checked: cooldown }}>
         <Ionicons name={cooldown ? 'checkbox' : 'square-outline'} size={22} color={t.accent} />
-        <Text style={{ color: t.text, flex: 1 }}>🧘 Cool down afterwards: a 6-minute stretch for the muscles you just worked</Text>
+        <Text style={{ color: t.text, flex: 1 }}>🧘 Cool down afterwards: a short stretch for the muscles you just worked</Text>
       </Pressable>
       <Button t={t} icon="checkmark-done" label={cooldown ? 'Save and cool down' : 'Save workout'} onPress={finish} />
     </Sheet>

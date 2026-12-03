@@ -43,7 +43,8 @@ A workout tracker for Android: save routines, run them with suggested weights an
   - **Cool-downs (after):** held stretches for the muscles you just worked.
   - **Mobility sessions:** longer sessions for rest days, aimed at what you've trained most this week.
   - **Built to fit:** sessions are built for the muscles of the routine you're about to do or the workout you just did, to the length you pick (5–20 min). They use what you have where you are, with no partner stretches or foam rollers, and avoid repeating the same stretch three ways.
-  - **During workouts:** starting a workout shows a one-tap warm-up; finishing offers to cool down straight away. Home suggests a cool-down if you trained today without one.
+  - **During workouts:** the Build screen can start with a warm-up made for exactly the exercises it picked (it updates as you shuffle or swap). Any workout in progress shows a one-tap warm-up for its exercises, and finishing offers a cool-down for the sets you actually did (5–10 min depending on how much you trained). Home suggests a cool-down if you trained today without one.
+  - **Relevance:** cool-downs stick to the half of the body you trained (no hamstring stretches after arms day); warm-ups lean toward the day's muscles but still loosen you up generally.
   - **Guided player:** a countdown for each move, “switch sides” prompts for one-sided stretches, photos and how-to, vibration between moves, and the screen stays on.
   - **Saving and linking:** save sessions as stretch routines (Routines → Stretching), edit them, and link a saved warm-up/cool-down to any workout routine (or let it suggest one, or turn it off). Stretch sessions show on the History calendar.
 - **History:** a calendar with a coloured dot per routine on each training day, monthly totals, and every past workout with sets, volume, calories, effort and personal records. Repeat any past workout.
