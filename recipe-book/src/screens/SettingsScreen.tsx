@@ -2,7 +2,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { Segmented } from '../components/visual';
 import { CREDIT_OPTIONS } from '../link';
@@ -15,6 +15,7 @@ import { Macros } from '../types';
 export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBack: () => void; onManageCategories: () => void; onProfile: () => void }) {
   const store = useStore();
   const { t, settings, updateSettings, recipes, log } = store;
+  const tracking = settings.tracking !== false;
   const [goals, setGoals] = useState(() => toText(settings.goals));
   const [importing, setImporting] = useState(false);
   const [backupText, setBackupText] = useState('');
@@ -44,6 +45,17 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
         <Text style={[styles.h1, { color: t.text }]}>Settings</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        <Card t={t} title="Track what I eat" icon="pie-chart-outline">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, flex: 1 }}>
+              {tracking
+                ? 'On: the Today and Progress tabs, meal logging, calorie and macro goals, barcode scanning and your weight trend.'
+                : 'Off: just your recipes, meal plan and shopping list. Your log and profile are kept if you turn it back on.'}
+            </Text>
+            <Switch value={tracking} onValueChange={(on) => updateSettings({ tracking: on })} trackColor={{ true: t.accent }} />
+          </View>
+        </Card>
+
         <Card t={t} title="Appearance" icon="color-palette-outline">
           <Segmented
             t={t}
@@ -57,6 +69,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
           />
         </Card>
 
+        {tracking && (
+          <>
         <Card t={t} title="Daily goals" icon="flag-outline">
           {store.profile?.autoGoals && store.plan ? (
             <View>
@@ -116,6 +130,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
           </>
           )}
         </Card>
+          </>
+        )}
 
         <Card t={t} title="Units on recipes" icon="swap-horizontal-outline">
           <Segmented
@@ -131,6 +147,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
           <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 8 }}>Cups, ounces and pounds ↔ ml and grams. Spoons, cloves and cans stay as they are.</Text>
         </Card>
 
+        {tracking && (
+          <>
         <Card t={t} title="Workouts from Rep Log" icon="barbell-outline">
           <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 8, lineHeight: 18 }}>
             Finished workouts in the Rep Log app can be sent here and show on Today. Should their calories raise that day’s goal?
@@ -143,6 +161,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
           />
           <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 8 }}>{CREDIT_OPTIONS.find((o) => o.value === settings.exerciseCredit)?.detail}</Text>
         </Card>
+          </>
+        )}
 
         <Card t={t} title="Categories" icon="pricetags-outline">
           <Button t={t} kind="secondary" icon="options-outline" label={`Edit categories (${store.categories.length})`} onPress={onManageCategories} />

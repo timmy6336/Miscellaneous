@@ -129,6 +129,11 @@ export type Settings = {
   units: 'original' | 'metric' | 'us';
   /** Share of workout calories (from Rep Log) added to the day's goal: 0, 0.5 or 1. */
   exerciseCredit: 0 | 0.5 | 1;
+  /**
+   * "Track what I eat": the food log, goals, weight progress and the Today tab.
+   * Off = a plain recipe book. Null = not asked yet (everything shows).
+   */
+  tracking: boolean | null;
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

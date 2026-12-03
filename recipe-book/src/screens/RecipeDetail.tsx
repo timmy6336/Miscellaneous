@@ -113,7 +113,7 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen, onBatch }: { r
           {/* Quick actions */}
           <View style={styles.quick}>
             <Quick t={t} icon="play" label="Cook" onPress={() => setCooking(true)} primary />
-            <Quick t={t} icon="restaurant-outline" label="Log meal" onPress={() => setLogging(true)} />
+            {settings.tracking !== false && <Quick t={t} icon="restaurant-outline" label="Log meal" onPress={() => setLogging(true)} />}
             <Quick t={t} icon="barcode-outline" label="Log batch" onPress={onBatch} />
             <Quick t={t} icon="cart-outline" label="Shopping list" onPress={addToShopping} />
             <Quick t={t} icon="share-social-outline" label="Share" onPress={() => Share.share({ message: recipeToText(r), title: r.name })} />
@@ -309,10 +309,10 @@ export function RecipeDetail({ recipe: r, onBack, onEdit, onOpen, onBatch }: { r
           setCooking(false);
           Alert.alert('Nice! 🎉', 'Scan the exact products you used so this batch’s nutrition is right?', [
             {
-              text: 'Just log it',
+              text: settings.tracking !== false ? 'Just log it' : 'Mark as made',
               onPress: () => {
                 onChange(markMade(r, today));
-                setLogging(true);
+                if (settings.tracking !== false) setLogging(true);
               },
             },
             { text: 'Scan ingredients', onPress: onBatch },

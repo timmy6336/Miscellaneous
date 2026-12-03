@@ -1,5 +1,7 @@
 # Recipe Book
 
+> **Track what I eat** (Settings, and asked on first launch) switches the food log, goals, weight progress and the Today/Progress tabs on or off. Off, Recipe Book is just recipes, meal plan and shopping list.
+
 A phone app for keeping your recipes, tracking when you last made them, planning what to make next, and keeping an eye on calories and macros.
 
 **Five tabs:** Recipes · Today (food log) · Progress (weight and plan) · Plan (calendar) · Shopping. Settings are behind the ⚙ button.

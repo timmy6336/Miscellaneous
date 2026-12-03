@@ -6,6 +6,7 @@ import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from '
 import { parseLink, profileLink } from './src/link';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ManageCategoriesSheet } from './src/components/Categories';
+import { Sheet } from './src/components/ui';
 import { categoryCounts, emptyRecipe, removeCategory } from './src/recipes';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { BatchScreen } from './src/screens/BatchScreen';
@@ -63,10 +64,12 @@ function Main() {
         const isNew = !s.workouts.some((w) => w.id === link.workout.id);
         s.addWorkout(link.workout);
         setStack([]);
-        setTab('today');
+        if (s.settings.tracking !== false) setTab('today');
         Alert.alert(
           isNew ? 'Workout added' : 'Workout updated',
-          `${link.workout.name}: ~${link.workout.kcal} kcal burned.${s.settings.exerciseCredit ? ` ${Math.round(link.workout.kcal * s.settings.exerciseCredit)} kcal added to that day’s goal.` : ' Your activity level already counts training (change this in Settings).'}`,
+          s.settings.tracking === false
+            ? `${link.workout.name}: ~${link.workout.kcal} kcal burned. Turn on “Track what I eat” in Settings to see workouts next to your food.`
+            : `${link.workout.name}: ~${link.workout.kcal} kcal burned.${s.settings.exerciseCredit ? ` ${Math.round(link.workout.kcal * s.settings.exerciseCredit)} kcal added to that day’s goal.` : ' Your activity level already counts training (change this in Settings).'}`,
         );
       } else if (link.kind === 'profile-request') {
         const kg = s.weights[s.weights.length - 1]?.kg ?? s.profile?.weightKg;
@@ -99,6 +102,12 @@ function Main() {
     });
     return () => sub.remove();
   }, [stack, tab, pop]);
+
+  const tracking = store.settings.tracking !== false;
+  // Food tracking off: the Today and Progress tabs go away.
+  useEffect(() => {
+    if (!tracking && (tab === 'today' || tab === 'progress')) setTab('recipes');
+  }, [tracking, tab]);
 
   const top = stack[stack.length - 1];
   let screen: React.ReactNode;
@@ -152,7 +161,15 @@ function Main() {
     <SafeAreaView style={[styles.flex, { backgroundColor: t.bg }]} edges={['top', 'left', 'right']}>
       <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.flex}>{screen}</View>
-      {!top && <TabBar t={t} tab={tab} onTab={setTab} badge={unchecked} />}
+      {!top && <TabBar t={t} tab={tab} onTab={setTab} badge={unchecked} tracking={tracking} />}
+      <ModeSheet
+        t={t}
+        visible={store.settings.tracking === null && !store.recipes.length && !store.log.length}
+        onPick={(on) => {
+          store.updateSettings({ tracking: on });
+          if (on) setTab('today');
+        }}
+      />
       <ManageCategoriesSheet
         t={t}
         visible={managing}
@@ -178,11 +195,32 @@ const TABS: { key: Tab; icon: 'book' | 'pie-chart' | 'trending-up' | 'calendar' 
   { key: 'shopping', icon: 'cart', label: 'Shopping' },
 ];
 
-function TabBar({ t, tab, onTab, badge }: { t: Theme; tab: Tab; onTab: (t: Tab) => void; badge: number }) {
+/** First launch: recipe book only, or recipes plus food tracking? */
+function ModeSheet({ t, visible, onPick }: { t: Theme; visible: boolean; onPick: (tracking: boolean) => void }) {
+  const option = (on: boolean, emoji: string, title: string, sub: string) => (
+    <Pressable onPress={() => onPick(on)} style={[styles.mode, { backgroundColor: t.inputBg }]} accessibilityRole="button">
+      <Text style={{ fontSize: 28 }}>{emoji}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>{title}</Text>
+        <Text style={{ color: t.muted, fontSize: 13, lineHeight: 18 }}>{sub}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={t.faint} />
+    </Pressable>
+  );
+  return (
+    <Sheet t={t} visible={visible} onClose={() => onPick(true)} title="How will you use Recipe Book?">
+      {option(false, '📖', 'Just my recipes', 'Save and cook recipes, plan meals, make shopping lists.')}
+      {option(true, '📊', 'Recipes and tracking what I eat', 'Also log meals, hit calorie and protein goals, scan barcodes and follow your weight trend.')}
+      <Text style={{ color: t.faint, fontSize: 12.5, marginTop: 8 }}>You can switch any time in Settings.</Text>
+    </Sheet>
+  );
+}
+
+function TabBar({ t, tab, onTab, badge, tracking }: { t: Theme; tab: Tab; onTab: (t: Tab) => void; badge: number; tracking: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.tabBar, { backgroundColor: t.card, borderColor: t.border, paddingBottom: insets.bottom + 6 }]}>
-      {TABS.map(({ key, icon, label }) => {
+      {TABS.filter((x) => tracking || (x.key !== 'today' && x.key !== 'progress')).map(({ key, icon, label }) => {
         const on = tab === key;
         return (
           <Pressable key={key} onPress={() => onTab(key)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
@@ -209,4 +247,5 @@ const styles = StyleSheet.create({
   tabPill: { paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14 },
   badge: { position: 'absolute', top: -4, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  mode: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, padding: 14, marginBottom: 10 },
 });

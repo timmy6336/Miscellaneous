@@ -18,7 +18,7 @@ export const KEYS = {
   workouts: 'recipe-book/workouts/v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original', exerciseCredit: 0 };
+export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original', exerciseCredit: 0, tracking: null };
 
 async function load<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -60,10 +60,13 @@ export async function loadAll(): Promise<AppData> {
     load<Product[]>(KEYS.foods, []),
     load<Workout[]>(KEYS.workouts, []),
   ]);
+  const s: Settings = { ...DEFAULT_SETTINGS, ...settings, goals: { ...DEFAULT_GOALS, ...settings.goals } };
+  // Already logging food or set up a profile: keep tracking on without asking.
+  if (settings.tracking === undefined && (log.length || profile)) s.tracking = true;
   return {
     recipes: recipes.map(normalizeRecipe),
     categories,
-    settings: { ...DEFAULT_SETTINGS, ...settings, goals: { ...DEFAULT_GOALS, ...settings.goals } },
+    settings: s,
     log,
     shopping,
     profile,
