@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bar } from '../components/visual';
 import { addDays, daysBetween, fromKey } from '../dates';
+import { isAvailable } from '../equipment';
 import { MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
 import { GOALS, muscleRecovery, recommend, recoveryList, routineMuscles, volumeOf } from '../training';
@@ -17,8 +18,8 @@ const greeting = () => {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function HomeScreen({ onStart, onResume, onRoutines, onProfile }: { onStart: (r: Routine | null) => void; onResume: () => void; onRoutines: () => void; onProfile: () => void }) {
-  const { t, routines, workouts, byId, today, profile, active } = useStore();
+export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, onEquipment }: { onStart: (r: Routine | null) => void; onResume: () => void; onRoutines: () => void; onProfile: () => void; onBuild: () => void; onEquipment: () => void }) {
+  const { t, routines, workouts, byId, today, profile, active, location } = useStore();
   const now = Date.now();
   const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
   const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
@@ -43,10 +44,17 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile }: { onSta
           </Text>
           <Text style={[styles.h1, { color: t.text }]}>Let’s train</Text>
         </View>
-        <Pressable onPress={onProfile} style={[styles.goalPill, { backgroundColor: t.accentSoft }]}>
-          <Text>{GOALS[profile.goal].emoji}</Text>
-          <Text style={{ color: t.accent, fontWeight: '700' }}>{GOALS[profile.goal].label}</Text>
-        </Pressable>
+        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+          <Pressable onPress={onProfile} style={[styles.goalPill, { backgroundColor: t.accentSoft }]}>
+            <Text>{GOALS[profile.goal].emoji}</Text>
+            <Text style={{ color: t.accent, fontWeight: '700' }}>{GOALS[profile.goal].label}</Text>
+          </Pressable>
+          <Pressable onPress={onEquipment} style={[styles.goalPill, { backgroundColor: t.card }]} accessibilityLabel="Where you're training">
+            <Ionicons name="location" size={14} color={t.muted} />
+            <Text style={{ color: t.text, fontWeight: '600' }}>{location?.name ?? 'Anywhere'}</Text>
+            <Ionicons name="chevron-down" size={14} color={t.muted} />
+          </Pressable>
+        </View>
       </View>
 
       {active ? (
@@ -88,6 +96,19 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile }: { onSta
         </View>
       )}
 
+      {!active && (
+        <Pressable onPress={onBuild} style={({ pressed }) => [styles.build, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]}>
+          <View style={[styles.buildIcon, { backgroundColor: t.energySoft }]}>
+            <Ionicons name="sparkles" size={22} color={t.energy} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>Build me a workout</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>From what's rested{location ? ` and the equipment at ${location.name}` : ''}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={t.faint} />
+        </Pressable>
+      )}
+
       {routines.length > 1 && !active && (
         <View style={{ marginTop: 18 }}>
           <Text style={[styles.section, { color: t.muted }]}>Or pick one</Text>
@@ -108,6 +129,10 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile }: { onSta
                     .join(', ')}{' '}
                   · {r.lastDone ? `last ${daysBetween(r.lastDone, today) === 0 ? 'today' : `${daysBetween(r.lastDone, today)}d ago`}` : 'not done yet'}
                 </Text>
+                {location && (() => {
+                  const n = r.routine.exercises.filter((e) => byId.get(e.exerciseId) && !isAvailable(byId.get(e.exerciseId)!, location)).length;
+                  return n ? <Text style={{ color: t.warn, fontSize: 12, fontWeight: '600' }}>⚠ {n} exercise{n > 1 ? 's need' : ' needs'} gear not at {location.name} (swaps offered)</Text> : null;
+                })()}
               </View>
               <Ionicons name="play-circle" size={30} color={t.accent} />
             </Pressable>
@@ -195,6 +220,8 @@ const styles = StyleSheet.create({
   section: { fontSize: 12, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
   routine: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 14, marginBottom: 10 },
   dot: { width: 10, height: 40, borderRadius: 5 },
+  build: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 14, marginTop: 16 },
+  buildIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   empty: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 14, marginTop: 6 },
   card: { borderRadius: 20, padding: 16, marginTop: 16 },
   cardTitle: { fontSize: 17, fontWeight: '800' },

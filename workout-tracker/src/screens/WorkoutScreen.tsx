@@ -8,6 +8,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, Vibration, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
+import { equipmentLabel, isAvailable, missingFor, substitutes } from '../equipment';
 import { isBodyweight } from '../exercises';
 import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
@@ -21,7 +22,7 @@ const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec 
 export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout: Workout; onClose: () => void; onOpenExercise: (id: string) => void }) {
   useKeepAwake();
   const store = useStore();
-  const { t, profile, byId, routines, workouts, today, settings } = store;
+  const { t, profile, byId, routines, workouts, today, settings, location, library } = store;
   const u = profile.units;
   const insets = useSafeAreaInsets();
   const [now, setNow] = useState(Date.now());
@@ -30,7 +31,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout
   const [menu, setMenu] = useState<ExerciseLog | null>(null);
   const [finishing, setFinishing] = useState(false);
   const rang = useRef(false);
-  const ctx = { workouts, goal: profile.goal, units: u, today };
+  const ctx = { workouts, goal: profile.goal, units: u, today, location };
   const routine = routines.find((r) => r.id === w.routineId);
 
   useEffect(() => {
@@ -137,6 +138,21 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout
                 </View>
               )}
               {!!e.note && <Text style={{ color: t.muted, fontSize: 13, fontStyle: 'italic', marginBottom: 6 }}>{e.note}</Text>}
+              {location && ex && !isAvailable(ex, location) && e.sets.every((s) => !s.done) && (
+                <View style={[styles.unavailable, { backgroundColor: t.warnSoft }]}>
+                  <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>
+                    Needs {(missingFor(ex, location)?.map(equipmentLabel).join(', ') ?? 'equipment you haven’t listed').toLowerCase()}, not at {location.name}. Try:
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {substitutes(ex, library, location, 3).map((a) => (
+                      <Pressable key={a.id} onPress={() => save(swapExercise(w, e.id, a, ctx))} style={[styles.altChip, { borderColor: t.warn, backgroundColor: t.card }]}>
+                        <Ionicons name="swap-horizontal" size={14} color={t.warn} />
+                        <Text style={{ color: t.text, fontSize: 13 }}>{a.name}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
               {alternatives.length > 0 && e.sets.every((s) => !s.done) && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
                   <Text style={{ color: t.muted, fontSize: 12.5, alignSelf: 'center' }}>Swap for:</Text>
@@ -387,6 +403,7 @@ const styles = StyleSheet.create({
   exHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   group: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   advice: { flexDirection: 'row', gap: 8, borderRadius: 12, padding: 10, marginBottom: 8 },
+  unavailable: { borderRadius: 12, padding: 10, marginBottom: 8 },
   altChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
   setHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, marginBottom: 2 },
   headText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },

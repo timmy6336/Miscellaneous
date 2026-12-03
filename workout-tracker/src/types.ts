@@ -1,3 +1,6 @@
+import type { Location } from './equipment';
+import type { Focus } from './generator';
+
 export type Muscle =
   | 'abdominals'
   | 'abductors'
@@ -131,6 +134,16 @@ export type Profile = {
 
 export type BodyEntry = { date: string; weightKg: number };
 
-export type Settings = { themeMode: 'system' | 'light' | 'dark'; restTimer: boolean };
+export type Settings = {
+  themeMode: 'system' | 'light' | 'dark';
+  restTimer: boolean;
+  /** Places you train and the equipment there. */
+  locations: Location[];
+  /** Where you are now (null = no equipment limits). */
+  locationId: string | null;
+  /** Workout builder preferences. */
+  genCount: number;
+  genFocus: Focus;
+};
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

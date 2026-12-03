@@ -17,7 +17,7 @@ const num = (s: string) => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function ProfileScreen() {
+export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
   const store = useStore();
   const { t, profile, settings, updateSettings, today } = store;
   const imperial = profile.units === 'imperial';
@@ -110,6 +110,16 @@ export function ProfileScreen() {
           <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>Workouts per week</Text>
           <Stepper t={t} value={profile.daysPerWeek} onChange={(daysPerWeek) => set({ daysPerWeek })} min={1} max={7} />
         </View>
+      </Card>
+
+      <Card t={t} title="Where you train" icon="location-outline">
+        <Pressable onPress={onEquipment} style={[styles.row, { gap: 10 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>{store.location ? `Now: ${store.location.name}` : 'Anywhere (no limits)'}</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>{settings.locations.map((l) => l.name).join(' · ')} · set the equipment you have at each place</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={t.faint} />
+        </Pressable>
       </Card>
 
       <Card t={t} title="About you" icon="person-outline">

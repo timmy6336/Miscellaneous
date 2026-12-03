@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_LOCATIONS } from './equipment';
 import { BodyEntry, Exercise, Profile, Routine, Settings, Workout } from './types';
 
 export const KEYS = {
@@ -10,7 +11,7 @@ export const KEYS = {
   settings: 'replog/settings/v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true };
+export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5, genFocus: 'auto' };
 
 export const DEFAULT_PROFILE: Profile = {
   name: '',

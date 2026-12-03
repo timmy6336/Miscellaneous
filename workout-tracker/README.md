@@ -25,6 +25,19 @@ A workout tracker for Android: save routines, run them with suggested weights an
   - Recommends the routine whose muscles are most recovered, nudged toward the next one in your rotation and ones you haven't done in a while.
   - Suggests a rest day after too many days in a row or when everything is still recovering.
   - Shows a muscle-by-muscle recovery map.
+- **Where you train + equipment.** Set up places (Home: dumbbells up to 50 lb and a bench; Gym: everything; add your own) by ticking off what's there: dumbbells, bench, barbell, rack, EZ bar, kettlebells, bands, pull-up bar, dip bars, cable, machines, Smith machine, balls, box, plus your heaviest dumbbell/kettlebell. Pick where you are from the home screen.
+  - Each exercise's needs are worked out from the database (equipment, plus “sit on a bench” etc. in the instructions; goblet squats, RDLs and hip thrusts count as doable with a dumbbell).
+  - Routines show which exercises need gear you don't have there, and the workout offers swaps for the same muscles.
+  - The picker can show only what you can do there.
+  - Weight suggestions stop at your heaviest dumbbell; after that it tells you to progress with more reps, slower lowering, pauses or one-arm/one-leg versions.
+- **Build me a workout.** Choose a focus (whatever's rested, full body, upper, lower, push, pull, arms, core) and how many exercises; it builds a session from what you can do where you are:
+  - skips muscles that are still recovering (and says so);
+  - prioritises muscles you're behind on this week (sets vs a weekly target for your goal);
+  - big compound lifts first, then isolation;
+  - balances pushing and pulling;
+  - avoids repeating the same movement;
+  - prefers common, well-known exercises and ones you already do.
+  Shuffle for another version, swap or remove single exercises, add your own, then start it or save it as a routine. Shows an estimated duration.
 - **History:** a calendar with a coloured dot per routine on each training day, monthly totals, and every past workout with sets, volume, calories, effort and personal records. Repeat any past workout.
 - **Exercise pages:** photos that flip between start and end position, muscles, equipment, step-by-step form instructions, your best set, an estimated 1-rep-max chart and recent sessions.
 - **Not in the database?** Search **wger.de** (a free open exercise API) from the picker, or create your own exercise and say which muscles it works.
@@ -57,6 +70,8 @@ npm run typecheck
 - `src/exercises.ts`: library, name matching and aliases
 - `src/routineText.ts`: plain-text plan parser
 - `src/training.ts`: goals, progression, recovery, recommendation, calories, PRs
-- `src/session.ts`: starting a workout with targets
+- `src/session.ts`: starting a workout with targets (capped at your heaviest dumbbell)
+- `src/equipment.ts`: equipment per place, what each exercise needs, substitutes
+- `src/generator.ts`: the workout builder
 - `src/wger.ts`: online lookup
 - `App.tsx`, `src/screens/`, `src/components/`: the UI

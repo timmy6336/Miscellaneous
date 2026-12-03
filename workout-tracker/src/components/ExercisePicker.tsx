@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { isAvailable } from '../equipment';
 import { customExercise, imageUrls, MUSCLE_GROUPS, MUSCLE_LABEL, searchExercises } from '../exercises';
 import { useStore } from '../store';
 import { Theme } from '../theme';
@@ -20,17 +21,20 @@ export function ExercisePicker({ visible, onClose, onPick, title = 'Add exercise
 }
 
 function Body({ onClose, onPick, title }: { onClose: () => void; onPick: (e: Exercise) => void; title: string }) {
-  const { t, library, addExercises } = useStore();
+  const { t, library, addExercises, location } = useStore();
   const [query, setQuery] = useState('');
+  const [mine, setMine] = useState(!!location);
   const [group, setGroup] = useState<string | null>(null);
   const [online, setOnline] = useState<{ state: 'idle' | 'loading' } | { state: 'done'; hits: WgerHit[] } | { state: 'error'; message: string }>({ state: 'idle' });
   const [creating, setCreating] = useState(false);
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const groupMuscles = MUSCLE_GROUPS.find((g) => g.label === group)?.muscles ?? null;
   const results = useMemo(() => {
-    const base = searchExercises(query, library);
-    return groupMuscles ? base.filter((e) => e.primary.some((m) => groupMuscles.includes(m))) : base;
-  }, [query, library, groupMuscles]);
+    let base = searchExercises(query, library);
+    if (!query.trim() && groupMuscles) base = library.filter((e) => e.primary.some((m) => groupMuscles.includes(m)) && e.category !== 'stretching');
+    if (mine && location) base = base.filter((e) => isAvailable(e, location));
+    return (groupMuscles ? base.filter((e) => e.primary.some((m) => groupMuscles.includes(m))) : base).slice(0, 120);
+  }, [query, library, groupMuscles, mine, location]);
 
   const pick = (e: Exercise) => {
     if (e.source && !library.some((x) => x.id === e.id)) addExercises([e]);
@@ -81,6 +85,7 @@ function Body({ onClose, onPick, title }: { onClose: () => void; onPick: (e: Exe
           />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }} keyboardShouldPersistTaps="handled">
+          {location && <Chip t={t} label={`📍 ${location.name} only`} on={mine} onPress={() => setMine(!mine)} />}
           <Chip t={t} label="All" on={!group} onPress={() => setGroup(null)} />
           {MUSCLE_GROUPS.map((g) => (
             <Chip key={g.label} t={t} label={g.label} on={group === g.label} onPress={() => setGroup(group === g.label ? null : g.label)} />

@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BuildScreen } from './src/screens/BuildScreen';
+import { EquipmentScreen } from './src/screens/EquipmentScreen';
 import { ExerciseDetail } from './src/screens/ExerciseDetail';
 import { HistoryScreen, WorkoutDetail } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -24,7 +26,9 @@ type Route =
   | { name: 'workout' }
   | { name: 'exercise'; id: string }
   | { name: 'routine'; routine: Routine; isNew: boolean }
-  | { name: 'past'; id: string };
+  | { name: 'past'; id: string }
+  | { name: 'build' }
+  | { name: 'equipment' };
 
 export default function App() {
   return (
@@ -58,8 +62,9 @@ function Main() {
       ]);
       return;
     }
-    store.upsertWorkout(startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today }));
-    push({ name: 'workout' });
+    store.upsertWorkout(startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location }));
+    // Starting from the builder replaces it with the workout.
+    setStack((s) => [...s.filter((r) => r.name !== 'build'), { name: 'workout' }]);
   };
 
   useEffect(() => {
@@ -84,6 +89,10 @@ function Main() {
     screen = <WorkoutScreen workout={active} onClose={pop} onOpenExercise={openExercise} />;
   } else if (top?.name === 'exercise' && byId.get(top.id)) {
     screen = <ExerciseDetail key={top.id} exercise={byId.get(top.id)!} onBack={pop} />;
+  } else if (top?.name === 'build') {
+    screen = <BuildScreen onBack={pop} onStart={start} onEquipment={() => push({ name: 'equipment' })} onOpenExercise={openExercise} />;
+  } else if (top?.name === 'equipment') {
+    screen = <EquipmentScreen onBack={pop} />;
   } else if (top?.name === 'routine') {
     screen = <RoutineEditor initial={top.routine} isNew={top.isNew} onClose={pop} onOpenExercise={openExercise} />;
   } else if (top?.name === 'past' && workouts.find((w) => w.id === top.id)) {
@@ -118,9 +127,9 @@ function Main() {
   } else if (tab === 'library') {
     screen = <LibraryScreen onOpen={openExercise} />;
   } else if (tab === 'profile') {
-    screen = <ProfileScreen />;
+    screen = <ProfileScreen onEquipment={() => push({ name: 'equipment' })} />;
   } else {
-    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} />;
+    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} />;
   }
 
   return (

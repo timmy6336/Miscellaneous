@@ -1,12 +1,31 @@
 // Starting a workout: each exercise gets today's targets from your history and goal.
 
-import { exerciseHistory, schemeFor, suggest } from './training';
+import { Location, weightLimit } from './equipment';
+import { exerciseHistory, schemeFor, suggest, Suggestion } from './training';
 import { Exercise, ExerciseLog, Goal, newId, Routine, RoutineExercise, Workout } from './types';
-import { Units } from './units';
+import { formatWeightUnit, Units } from './units';
 
-export function exerciseLog(re: RoutineExercise | null, ex: Exercise, ctx: { workouts: Workout[]; goal: Goal; units: Units; today: string; name?: string }): ExerciseLog {
+/**
+ * Your heaviest dumbbell caps the suggestion. Past it, progress comes from
+ * more reps and harder reps (slower lowering, pauses) at that weight.
+ */
+export function capToEquipment(s: Suggestion, limitKg: number | null, repMax: number, units: Units): Suggestion {
+  if (limitKg == null || !s.targets.some((t) => t.weight != null && t.weight > limitKg + 0.01)) return s;
+  const max = formatWeightUnit(limitKg, units);
+  return {
+    ...s,
+    targets: s.targets.map((t) => (t.weight != null && t.weight > limitKg + 0.01 ? { weight: limitKg, reps: Math.max(t.reps, repMax) } : t)),
+    advice: `${s.last ? `Last time: ${s.last}. ` : ''}You've outgrown your heaviest dumbbells (${max}). Stay at ${max} and keep progressing: push past ${repMax} reps, lower for 3 seconds, pause at the bottom, or switch to a one-arm/one-leg version.`,
+    last: null,
+    kind: 'repeat',
+  };
+}
+
+type Ctx = { workouts: Workout[]; goal: Goal; units: Units; today: string; name?: string; location?: Location | null };
+
+export function exerciseLog(re: RoutineExercise | null, ex: Exercise, ctx: Ctx): ExerciseLog {
   const scheme = schemeFor(re, ex, ctx.goal);
-  const s = suggest(exerciseHistory(ctx.workouts, ex.id), ex, scheme, ctx.units, ctx.today);
+  const s = capToEquipment(suggest(exerciseHistory(ctx.workouts, ex.id), ex, scheme, ctx.units, ctx.today), weightLimit(ex, ctx.location ?? null), scheme.repMax, ctx.units);
   return {
     id: newId(),
     exerciseId: ex.id,
@@ -22,7 +41,7 @@ export function exerciseLog(re: RoutineExercise | null, ex: Exercise, ctx: { wor
   };
 }
 
-export function startWorkout(routine: Routine | null, byId: Map<string, Exercise>, ctx: { workouts: Workout[]; goal: Goal; units: Units; today: string; now?: number }): Workout {
+export function startWorkout(routine: Routine | null, byId: Map<string, Exercise>, ctx: Ctx & { now?: number }): Workout {
   const exercises = (routine?.exercises ?? [])
     .map((re) => {
       const ex = byId.get(re.exerciseId);
@@ -42,7 +61,7 @@ export function startWorkout(routine: Routine | null, byId: Map<string, Exercise
 }
 
 /** Swaps an exercise in a running workout for another (e.g. an alternative), with fresh targets. */
-export function swapExercise(w: Workout, logId: string, ex: Exercise, ctx: { workouts: Workout[]; goal: Goal; units: Units; today: string }): Workout {
+export function swapExercise(w: Workout, logId: string, ex: Exercise, ctx: Ctx): Workout {
   return {
     ...w,
     exercises: w.exercises.map((e) =>

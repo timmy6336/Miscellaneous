@@ -3,6 +3,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import { dateKey } from './dates';
+import { Location } from './equipment';
 import { BUNDLED } from './exercises';
 import { AppData, KEYS, loadAll, save } from './storage';
 import { resolveTheme, Theme } from './theme';
@@ -15,6 +16,8 @@ type Store = AppData & {
   library: Exercise[];
   byId: Map<string, Exercise>;
   active: Workout | null;
+  /** Where you're training now (equipment limits), or null. */
+  location: Location | null;
   setRoutines: (v: Routine[]) => void;
   upsertRoutine: (r: Routine) => void;
   deleteRoutine: (id: string) => void;
@@ -93,7 +96,8 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const value = useMemo(() => {
     if (!data) return null;
     const active = data.workouts.find((w) => !w.endedAt) ?? null;
-    return { ...data, ...actions, t, today, library, byId, active };
+    const location = data.settings.locations.find((l) => l.id === data.settings.locationId) ?? null;
+    return { ...data, ...actions, t, today, library, byId, active, location };
   }, [data, actions, t, today, library, byId]);
   if (!value) return <>{fallback(t)}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
