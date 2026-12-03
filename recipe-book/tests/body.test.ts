@@ -151,3 +151,22 @@ test('trend follows steady loss or gain without lagging behind', () => {
     assert.ok(err / 56 < 0.3, `rate ${rate}: mean error ${err / 56}`);
   }
 });
+
+test('scanned products whose numbers don\'t add up are flagged and fixable', async () => {
+  const { checkProduct, parseProduct } = await import('../src/foodfacts');
+  // Core Power chocolate as stored: right calories/carbs/fat, protein ~4x too high.
+  const raw = { status: 1, product: { product_name: 'Core Power High Protein Milk Shake Chocolate', brands: 'fairlife', serving_size: '1 bottle (414 ml)', serving_quantity: 414, nutriments: { 'energy-kcal_100g': 41, proteins_100g: 23.9, carbohydrates_100g: 1.93, fat_100g: 1.09 } } };
+  const p = parseProduct('1', raw)!;
+  const c = checkProduct(p)!;
+  assert.match(c.message, /99 g protein would be 396 kcal on its own, but it has 170 kcal/);
+  assert.equal(c.fix!.field, 'protein');
+  const perBottle = (c.fix!.per100 * 414) / 100;
+  assert.ok(perBottle > 22 && perBottle < 27, String(perBottle)); // label: 26 g (fibre makes it inexact)
+  // Per-serving values that do add up are used instead.
+  const both = parseProduct('1', { ...raw, product: { ...raw.product, nutriments: { ...raw.product.nutriments, 'energy-kcal_serving': 170, proteins_serving: 26, carbohydrates_serving: 8, fat_serving: 4.5 } } })!;
+  assert.ok(Math.abs((both.per100.protein * 414) / 100 - 26) < 0.01);
+  assert.equal(checkProduct(both), null);
+  // Normal products pass.
+  const nutella = parseProduct('2', { status: 1, product: { product_name: 'Nutella', nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9 } } })!;
+  assert.equal(checkProduct(nutella), null);
+});

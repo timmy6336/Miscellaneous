@@ -15,6 +15,8 @@ export type Product = {
   /** "ml" for drinks. */
   unit: 'g' | 'ml';
   fetchedAt: number;
+  /** You corrected the values; used instead of the database's from now on. */
+  edited?: boolean;
 };
 
 const num = (v: unknown): number | null => {
@@ -46,10 +48,64 @@ export function parseProduct(barcode: string, json: any, now = Date.now()): Prod
     const m = /(\d+(?:[.,]\d+)?)\s*(g|ml)\b/i.exec(servingLabel);
     if (m) servingG = num(m[1]);
   }
+  // US labels are per serving and entries often have both. If the per-100
+  // numbers don't add up but the per-serving ones do, trust the serving ones.
+  if (servingG && !consistent(per100)) {
+    const sv = {
+      kcal: num(n['energy-kcal_serving']),
+      protein: num(n['proteins_serving']),
+      carbs: num(n['carbohydrates_serving']),
+      fat: num(n['fat_serving']),
+    };
+    if (sv.kcal != null && sv.protein != null && sv.carbs != null && sv.fat != null) {
+      const fromServing = { kcal: (sv.kcal * 100) / servingG, protein: (sv.protein * 100) / servingG, carbs: (sv.carbs * 100) / servingG, fat: (sv.fat * 100) / servingG };
+      if (consistent(fromServing)) Object.assign(per100, fromServing);
+    }
+  }
   const unit = /\bml\b/i.test(servingLabel ?? '') || /\b(ml|cl|l)\b/i.test(p.quantity ?? '') ? 'ml' : 'g';
   const name = String(p.product_name || p.generic_name || p.product_name_en || '').trim() || 'Unnamed product';
   const brand = typeof p.brands === 'string' && p.brands.trim() ? p.brands.split(',')[0].trim() : null;
   return { barcode, name, brand, per100, servingG: servingG || null, servingLabel, unit, fetchedAt: now };
+}
+
+/** Calories from macros (4/4/9) roughly match the stated calories. Fibre and alcohol make it inexact, so it's lenient. */
+export function consistent(m: Macros): boolean {
+  const fromMacros = m.protein * 4 + m.carbs * 4 + m.fat * 9;
+  return fromMacros <= m.kcal * 1.25 + 15 && fromMacros >= m.kcal * 0.6 - 15;
+}
+
+export type Check = {
+  /** Shown to the user, e.g. "26 g protein would be 396 kcal on its own…". */
+  message: string;
+  /** A likely correction: the one macro that can't be right, worked out from the calories. */
+  fix: { field: 'protein' | 'carbs' | 'fat'; per100: number } | null;
+};
+
+/**
+ * Checks a product's numbers add up. Database entries are typed in by
+ * volunteers, and a wrong macro (say 24 g protein per 100 ml instead of 6)
+ * shows up as macros that need far more calories than the label states.
+ */
+export function checkProduct(p: Product, grams = p.servingG ?? 100): Check | null {
+  const m = p.per100;
+  if (consistent(m)) return null;
+  const at = macrosFor(p, grams);
+  const fromMacros = at.protein * 4 + at.carbs * 4 + at.fat * 9;
+  const per: Record<'protein' | 'carbs' | 'fat', number> = { protein: 4, carbs: 4, fat: 9 };
+  if (fromMacros > at.kcal) {
+    // One macro alone needs more calories than the whole thing has: that's the wrong one.
+    const culprit = (['protein', 'carbs', 'fat'] as const).find((k) => at[k] * per[k] > at.kcal * 1.05 + 10);
+    if (culprit) {
+      const others = (['protein', 'carbs', 'fat'] as const).filter((k) => k !== culprit).reduce((a, k) => a + m[k] * per[k], 0);
+      const fixed = Math.max(0, (m.kcal - others) / per[culprit]);
+      return {
+        message: `These numbers don't add up: ${Math.round(at[culprit])} g ${culprit} would be ${Math.round(at[culprit] * per[culprit])} kcal on its own, but it has ${Math.round(at.kcal)} kcal. The database entry is probably wrong; check the label.`,
+        fix: { field: culprit, per100: fixed },
+      };
+    }
+    return { message: `These numbers don't add up: the macros come to about ${Math.round(fromMacros)} kcal but it lists ${Math.round(at.kcal)} kcal. Check them against the label.`, fix: null };
+  }
+  return { message: `These numbers look low: the macros only account for ${Math.round(fromMacros)} of ${Math.round(at.kcal)} kcal. Check them against the label.`, fix: null };
 }
 
 export const macrosFor = (p: Product, grams: number): Macros => ({

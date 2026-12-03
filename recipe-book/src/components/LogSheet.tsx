@@ -3,7 +3,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { cleanBarcode, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
+import { checkProduct, cleanBarcode, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
 import { frequentRecipes, ingredientEntry, MEALS, quickEntry, recipeEntry, recipeServingMacros } from '../log';
 import { useStore } from '../store';
 import { LogEntry, Meal, Recipe } from '../types';
@@ -45,6 +45,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
   const [product, setProduct] = useState<Product | null>(null);
   const [amountMode, setAmountMode] = useState<'serving' | 'grams'>('serving');
   const [amount, setAmount] = useState('1');
+  const [fixing, setFixing] = useState<null | { kcal: string; protein: string; carbs: string; fat: string; size: string }>(null);
 
   const find = async (raw: string) => {
     const c = cleanBarcode(raw);
@@ -61,7 +62,14 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
       setLookup({ state: 'error', message: e instanceof LookupError ? e.message : 'Something went wrong looking that up.' });
     }
   };
+  /** Saves corrected values for this barcode so future scans use them. */
+  const correct = (p: Product) => {
+    const fixed = { ...p, edited: true };
+    rememberFood(fixed);
+    setProduct(fixed);
+  };
   const choose = (p: Product) => {
+    setFixing(null);
     setLookup({ state: 'idle' });
     setProduct(p);
     setAmountMode(p.servingG ? 'serving' : 'grams');
@@ -127,6 +135,89 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
           </View>
           <IconButton t={t} icon="close" label="Choose another" onPress={() => setProduct(null)} />
         </View>
+        {(() => {
+          const issue = product.edited ? null : checkProduct(product);
+          const per = product.servingG ?? 100;
+          const label = product.servingG ? `per serving (${r1(per)} ${u})` : `per 100 ${u}`;
+          const show = (v: number) => String(Math.round(((v * per) / 100) * 10) / 10);
+          if (fixing) {
+            const val = (x: string) => {
+              const v = parseFloat(x.replace(',', '.'));
+              return Number.isFinite(v) && v >= 0 ? v : null;
+            };
+            const size = val(fixing.size);
+            const vals = { kcal: val(fixing.kcal), protein: val(fixing.protein), carbs: val(fixing.carbs), fat: val(fixing.fat) };
+            const ok = Object.values(vals).every((v) => v != null) && (!product.servingG || (size != null && size > 0));
+            return (
+              <View style={[styles.fixBox, { borderColor: t.border }]}>
+                <Text style={{ color: t.text, fontWeight: '700', marginBottom: 8 }}>Values from the label, {product.servingG ? 'per serving' : `per 100 ${u}`}</Text>
+                {product.servingG ? <Field t={t} label={`Serving size (${u})`} value={fixing.size} onChangeText={(v) => setFixing({ ...fixing, size: v })} keyboardType="decimal-pad" /> : null}
+                <View style={styles.quickRow}>
+                  {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
+                    <View key={k} style={{ flex: 1 }}>
+                      <Field t={t} label={k === 'kcal' ? 'kcal' : `${k[0].toUpperCase()}${k.slice(1)} g`} value={fixing[k]} onChangeText={(v) => setFixing({ ...fixing, [k]: v })} keyboardType="decimal-pad" />
+                    </View>
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button t={t} kind="ghost" label="Cancel" onPress={() => setFixing(null)} style={{ flex: 1 }} />
+                  <Button
+                    t={t}
+                    icon="checkmark"
+                    label="Save for this product"
+                    disabled={!ok}
+                    style={{ flex: 2 }}
+                    onPress={() => {
+                      const base = product.servingG ? size! : 100;
+                      const f = 100 / base;
+                      correct({ ...product, servingG: product.servingG ? size! : null, per100: { kcal: vals.kcal! * f, protein: vals.protein! * f, carbs: vals.carbs! * f, fat: vals.fat! * f } });
+                      setFixing(null);
+                    }}
+                  />
+                </View>
+              </View>
+            );
+          }
+          return (
+            <>
+              {issue && (
+                <View style={[styles.warnBox, { backgroundColor: t.accentSoft }]}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Ionicons name="warning-outline" size={18} color={t.accent} />
+                    <Text style={{ color: t.text, flex: 1, fontSize: 13, lineHeight: 18 }}>{issue.message}</Text>
+                  </View>
+                  {issue.fix && (
+                    <Button
+                      t={t}
+                      kind="secondary"
+                      icon="construct-outline"
+                      label={`Use ~${show(issue.fix.per100)} g ${issue.fix.field} ${product.servingG ? 'per serving' : `per 100 ${u}`} (from the calories)`}
+                      onPress={() => correct({ ...product, per100: { ...product.per100, [issue.fix!.field]: issue.fix!.per100 } })}
+                      style={{ marginTop: 8 }}
+                    />
+                  )}
+                </View>
+              )}
+              <Pressable
+                onPress={() =>
+                  setFixing({
+                    size: String(r1(per)),
+                    kcal: String(Math.round((product.per100.kcal * per) / 100)),
+                    protein: show(product.per100.protein),
+                    carbs: show(product.per100.carbs),
+                    fat: show(product.per100.fat),
+                  })
+                }
+                style={styles.editLink}
+              >
+                <Ionicons name="create-outline" size={15} color={t.accent} />
+                <Text style={{ color: t.accent, fontWeight: '600', fontSize: 13 }}>
+                  {product.edited ? `Your corrected values ${label} · edit` : `Numbers wrong? Enter them from the label`}
+                </Text>
+              </Pressable>
+            </>
+          );
+        })()}
         {mealPicker}
         <View style={[styles.servingsBox, { backgroundColor: t.inputBg }]}>
           <TextInput
@@ -337,5 +428,8 @@ const styles = StyleSheet.create({
   servingsBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 12 },
   macroLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
+  warnBox: { borderRadius: 12, padding: 12, marginBottom: 10 },
+  fixBox: { borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1 },
+  editLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 12 },
   scanIcon: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });
