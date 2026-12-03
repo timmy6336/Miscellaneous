@@ -1,0 +1,136 @@
+export type Muscle =
+  | 'abdominals'
+  | 'abductors'
+  | 'adductors'
+  | 'biceps'
+  | 'calves'
+  | 'chest'
+  | 'forearms'
+  | 'glutes'
+  | 'hamstrings'
+  | 'lats'
+  | 'lower back'
+  | 'middle back'
+  | 'neck'
+  | 'quadriceps'
+  | 'shoulders'
+  | 'traps'
+  | 'triceps';
+
+/** An exercise from the bundled database, the wger API, or made by the user. */
+export type Exercise = {
+  id: string;
+  name: string;
+  force: string | null;
+  level: string;
+  mechanic: 'compound' | 'isolation' | string | null;
+  equipment: string | null;
+  primary: Muscle[];
+  secondary: Muscle[];
+  category: string;
+  instructions: string[];
+  /** Number of photos in the Free Exercise DB (0 for others). */
+  images: number;
+  /** Where it came from. Bundled DB entries have no source. */
+  source?: 'wger' | 'custom';
+  /** Full image URLs for wger exercises. */
+  imageUrls?: string[];
+  /** Link back to the source page. */
+  url?: string | null;
+};
+
+export type RoutineExercise = {
+  id: string;
+  exerciseId: string;
+  /** Name as written in the routine (may differ from the database name). */
+  name: string;
+  sets: number;
+  /** Rep range; null = use the goal's default. */
+  repMin: number | null;
+  repMax: number | null;
+  /** Rest between sets in seconds; null = goal default. */
+  restSec: number | null;
+  note: string;
+  /** Swaps offered when starting ("or Hammer Curl"). Exercise ids. */
+  alternatives: string[];
+  /** Exercises sharing a group letter are done as a superset. */
+  group: string | null;
+};
+
+export type Routine = {
+  id: string;
+  name: string;
+  exercises: RoutineExercise[];
+  notes: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type SetLog = {
+  id: string;
+  /** kg, per dumbbell for dumbbell exercises; null for bodyweight. */
+  weight: number | null;
+  reps: number | null;
+  done: boolean;
+  warmup?: boolean;
+  /** Suggested target when the workout started. */
+  target?: { weight: number | null; reps: number } | null;
+};
+
+export type ExerciseLog = {
+  id: string;
+  exerciseId: string;
+  name: string;
+  sets: SetLog[];
+  repMin: number;
+  repMax: number;
+  restSec: number;
+  note: string;
+  group: string | null;
+  /** Why these targets were suggested. */
+  advice?: string | null;
+};
+
+export type Workout = {
+  id: string;
+  routineId: string | null;
+  name: string;
+  /** "YYYY-MM-DD" it was started. */
+  date: string;
+  startedAt: number;
+  /** null while it's in progress. */
+  endedAt: number | null;
+  exercises: ExerciseLog[];
+  notes: string;
+  /** Average heart rate from a watch, if entered (improves calorie estimate). */
+  avgHr?: number | null;
+  kcal?: number | null;
+  /** How hard it felt, 1-10. */
+  effort?: number | null;
+};
+
+export type Goal = 'fat_loss' | 'muscle' | 'strength' | 'maintain' | 'endurance';
+export type Experience = 'beginner' | 'intermediate' | 'advanced';
+
+export type Profile = {
+  name: string;
+  sex: 'male' | 'female';
+  birthYear: number | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  bodyFatPct: number | null;
+  restingHr: number | null;
+  goal: Goal;
+  experience: Experience;
+  /** Workouts per week you're aiming for. */
+  daysPerWeek: number;
+  units: 'imperial' | 'metric';
+  /** Things to keep in mind (injuries etc.). Shown on the home screen; not used in maths. */
+  healthNotes: string;
+};
+
+export type BodyEntry = { date: string; weightKg: number };
+
+export type Settings = { themeMode: 'system' | 'light' | 'dark'; restTimer: boolean };
+
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

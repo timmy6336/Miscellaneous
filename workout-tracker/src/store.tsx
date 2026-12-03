@@ -1,0 +1,100 @@
+// App-wide state, persisted to the phone.
+
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, useColorScheme } from 'react-native';
+import { dateKey } from './dates';
+import { BUNDLED } from './exercises';
+import { AppData, KEYS, loadAll, save } from './storage';
+import { resolveTheme, Theme } from './theme';
+import { Exercise, Profile, Routine, Settings, Workout } from './types';
+
+type Store = AppData & {
+  t: Theme;
+  today: string;
+  /** Bundled + your own exercises. */
+  library: Exercise[];
+  byId: Map<string, Exercise>;
+  active: Workout | null;
+  setRoutines: (v: Routine[]) => void;
+  upsertRoutine: (r: Routine) => void;
+  deleteRoutine: (id: string) => void;
+  addExercises: (e: Exercise[]) => void;
+  upsertWorkout: (w: Workout) => void;
+  deleteWorkout: (id: string) => void;
+  setProfile: (p: Profile) => void;
+  logBodyWeight: (date: string, kg: number) => void;
+  updateSettings: (p: Partial<Settings>) => void;
+  replaceAll: (d: AppData) => void;
+};
+
+const Ctx = createContext<Store | null>(null);
+
+export const useStore = (): Store => {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('useStore outside StoreProvider');
+  return s;
+};
+
+export function StoreProvider({ children, fallback }: { children: ReactNode; fallback: (t: Theme) => ReactNode }) {
+  const system = useColorScheme();
+  const [data, setData] = useState<AppData | null>(null);
+  const ref = useRef<AppData | null>(null);
+  const [today, setToday] = useState(() => dateKey(new Date()));
+
+  useEffect(() => {
+    loadAll().then((d) => {
+      ref.current = d;
+      setData(d);
+    });
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => setToday(dateKey(new Date()));
+    const tick = setInterval(refresh, 60_000);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    return () => {
+      clearInterval(tick);
+      sub.remove();
+    };
+  }, []);
+
+  const set = useCallback(<K extends keyof AppData>(key: K, value: AppData[K]) => {
+    if (!ref.current) return;
+    ref.current = { ...ref.current, [key]: value };
+    setData(ref.current);
+    save(KEYS[key], value);
+  }, []);
+
+  const actions = useMemo(() => {
+    const cur = () => ref.current!;
+    return {
+      setRoutines: (v: Routine[]) => set('routines', v),
+      upsertRoutine: (r: Routine) => {
+        const list = cur().routines;
+        set('routines', list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]);
+      },
+      deleteRoutine: (id: string) => set('routines', cur().routines.filter((r) => r.id !== id)),
+      addExercises: (e: Exercise[]) => set('exercises', [...cur().exercises.filter((x) => !e.some((y) => y.id === x.id)), ...e]),
+      upsertWorkout: (w: Workout) => {
+        const list = cur().workouts;
+        set('workouts', list.some((x) => x.id === w.id) ? list.map((x) => (x.id === w.id ? w : x)) : [...list, w]);
+      },
+      deleteWorkout: (id: string) => set('workouts', cur().workouts.filter((w) => w.id !== id)),
+      setProfile: (p: Profile) => set('profile', p),
+      logBodyWeight: (date: string, kg: number) => set('body', [...cur().body.filter((b) => b.date !== date), { date, weightKg: kg }].sort((a, b) => a.date.localeCompare(b.date))),
+      updateSettings: (p: Partial<Settings>) => set('settings', { ...cur().settings, ...p }),
+      replaceAll: (d: AppData) => (Object.keys(d) as (keyof AppData)[]).forEach((k) => set(k, d[k] as never)),
+    };
+  }, [set]);
+
+  const t = resolveTheme(data?.settings.themeMode ?? 'system', system);
+  const library = useMemo(() => [...(data?.exercises ?? []), ...BUNDLED], [data?.exercises]);
+  const byId = useMemo(() => new Map(library.map((e) => [e.id, e])), [library]);
+  const value = useMemo(() => {
+    if (!data) return null;
+    const active = data.workouts.find((w) => !w.endedAt) ?? null;
+    return { ...data, ...actions, t, today, library, byId, active };
+  }, [data, actions, t, today, library, byId]);
+  if (!value) return <>{fallback(t)}</>;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

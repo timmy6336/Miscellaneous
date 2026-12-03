@@ -1,0 +1,177 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ExerciseDetail } from './src/screens/ExerciseDetail';
+import { HistoryScreen, WorkoutDetail } from './src/screens/HistoryScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
+import { RoutineEditor } from './src/screens/RoutineEditor';
+import { RoutinesScreen } from './src/screens/RoutinesScreen';
+import { WorkoutScreen } from './src/screens/WorkoutScreen';
+import { startWorkout } from './src/session';
+import { StoreProvider, useStore } from './src/store';
+import { Theme } from './src/theme';
+import { Routine } from './src/types';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+type Tab = 'home' | 'routines' | 'history' | 'library' | 'profile';
+type Route =
+  | { name: 'workout' }
+  | { name: 'exercise'; id: string }
+  | { name: 'routine'; routine: Routine; isNew: boolean }
+  | { name: 'past'; id: string };
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <StoreProvider fallback={(t) => <View style={{ flex: 1, backgroundColor: t.bg }} />}>
+        <Main />
+      </StoreProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Main() {
+  const store = useStore();
+  const { t, active, byId, workouts } = store;
+  const [tab, setTab] = useState<Tab>('home');
+  const [stack, setStack] = useState<Route[]>([]);
+
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  const push = (r: Route) => setStack((s) => [...s, r]);
+  const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
+  const openExercise = (id: string) => push({ name: 'exercise', id });
+
+  const start = (routine: Routine | null) => {
+    if (active) {
+      Alert.alert('A workout is already running', `Finish or discard “${active.name}” first.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Go to it', onPress: () => push({ name: 'workout' }) },
+      ]);
+      return;
+    }
+    store.upsertWorkout(startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today }));
+    push({ name: 'workout' });
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!stack.length) {
+        if (tab !== 'home') {
+          setTab('home');
+          return true;
+        }
+        return false;
+      }
+      if (stack[stack.length - 1].name === 'routine') return false; // editor asks itself
+      pop();
+      return true;
+    });
+    return () => sub.remove();
+  }, [stack, tab, pop]);
+
+  const top = stack[stack.length - 1];
+  let screen: React.ReactNode;
+  if (top?.name === 'workout' && active) {
+    screen = <WorkoutScreen workout={active} onClose={pop} onOpenExercise={openExercise} />;
+  } else if (top?.name === 'exercise' && byId.get(top.id)) {
+    screen = <ExerciseDetail key={top.id} exercise={byId.get(top.id)!} onBack={pop} />;
+  } else if (top?.name === 'routine') {
+    screen = <RoutineEditor initial={top.routine} isNew={top.isNew} onClose={pop} onOpenExercise={openExercise} />;
+  } else if (top?.name === 'past' && workouts.find((w) => w.id === top.id)) {
+    const w = workouts.find((x) => x.id === top.id)!;
+    screen = (
+      <WorkoutDetail
+        workout={w}
+        onBack={pop}
+        onOpenExercise={openExercise}
+        onRepeat={() => {
+          const routine = store.routines.find((r) => r.id === w.routineId) ?? {
+            id: '',
+            name: w.name,
+            notes: '',
+            createdAt: 0,
+            updatedAt: 0,
+            exercises: w.exercises.map((e) => ({ id: e.id, exerciseId: e.exerciseId, name: e.name, sets: e.sets.length, repMin: e.repMin, repMax: e.repMax, restSec: e.restSec, note: e.note, alternatives: [], group: e.group })),
+          };
+          pop();
+          start(routine.id ? routine : { ...routine, id: '' });
+        }}
+      />
+    );
+  } else if (top) {
+    // The route's target is gone (e.g. workout finished); fall back to the tab.
+    screen = null;
+    setTimeout(pop, 0);
+  } else if (tab === 'routines') {
+    screen = <RoutinesScreen onEdit={(routine, isNew) => push({ name: 'routine', routine, isNew })} onStart={start} />;
+  } else if (tab === 'history') {
+    screen = <HistoryScreen onOpen={(id) => push({ name: 'past', id })} />;
+  } else if (tab === 'library') {
+    screen = <LibraryScreen onOpen={openExercise} />;
+  } else if (tab === 'profile') {
+    screen = <ProfileScreen />;
+  } else {
+    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} />;
+  }
+
+  return (
+    <SafeAreaView style={[styles.flex, { backgroundColor: t.bg }]} edges={['top', 'left', 'right']}>
+      <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
+      <View style={styles.flex}>{screen}</View>
+      {!top && active && (
+        <Pressable onPress={() => push({ name: 'workout' })} style={[styles.activeBar, { backgroundColor: t.energy }]}>
+          <Ionicons name="pulse" size={18} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: '800', flex: 1 }} numberOfLines={1}>
+            {active.name} in progress
+          </Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Resume ›</Text>
+        </Pressable>
+      )}
+      {!top && <TabBar t={t} tab={tab} onTab={setTab} />}
+    </SafeAreaView>
+  );
+}
+
+const TABS: { key: Tab; icon: 'flash' | 'list' | 'calendar' | 'barbell' | 'person'; label: string }[] = [
+  { key: 'home', icon: 'flash', label: 'Train' },
+  { key: 'routines', icon: 'list', label: 'Routines' },
+  { key: 'history', icon: 'calendar', label: 'History' },
+  { key: 'library', icon: 'barbell', label: 'Exercises' },
+  { key: 'profile', icon: 'person', label: 'Profile' },
+];
+
+function TabBar({ t, tab, onTab }: { t: Theme; tab: Tab; onTab: (t: Tab) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.tabBar, { backgroundColor: t.card, borderColor: t.border, paddingBottom: insets.bottom + 6 }]}>
+      {TABS.map(({ key, icon, label }) => {
+        const on = tab === key;
+        return (
+          <Pressable key={key} onPress={() => onTab(key)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}>
+            <View style={[styles.tabPill, on && { backgroundColor: t.accentSoft }]}>
+              <Ionicons name={on ? icon : (`${icon}-outline` as const)} size={22} color={on ? t.accent : t.muted} />
+            </View>
+            <Text style={{ color: on ? t.accent : t.muted, fontSize: 11.5, fontWeight: on ? '700' : '500' }}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  tabBar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
+  tab: { flex: 1, alignItems: 'center', gap: 3 },
+  tabPill: { paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14 },
+  activeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+});
