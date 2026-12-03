@@ -115,6 +115,12 @@ test('mixes up exercises done in the last two weeks', async () => {
   const tri = (g: typeof first) => g.exercises.find((x) => x.exercise.primary.includes('triceps'))?.exercise.id;
   if (tri(first) && tri(next)) assert.notEqual(tri(next), tri(first));
   assert.ok(next.exercises.some((x) => /a change from/.test(x.why)));
+  // Turned off: the same workout as with no history at all.
+  const off = generateWorkout({ ...opts, mixUpDays: 0 }, { ...ctx(), workouts: recent, now: now + 4 * 864e5 });
+  assert.ok(off.exercises.filter((x) => before.has(x.exercise.id)).length > repeats.length);
+  assert.ok(!off.exercises.some((x) => /a change from/.test(x.why)));
+  // A shorter window: 4 days ago is outside a 3-day look-back.
+  assert.equal(recentExercises(recent, today, 3).size, 0);
   // Older than two weeks: no longer counts as recent.
   assert.equal(recentExercises([log(addDays(today, -(RECENT_DAYS + 1)))], today).size, 0);
 });

@@ -28,8 +28,8 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
   const focus = settings.genFocus;
 
   const gen = useMemo(
-    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed }, { library, byId, workouts, routines, today, now: Date.now() }),
-    [count, focus, location, profile.goal, profile.experience, seed, library, byId, workouts, routines, today],
+    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed, mixUpDays: settings.mixUpDays }, { library, byId, workouts, routines, today, now: Date.now() }),
+    [count, focus, location, profile.goal, profile.experience, seed, settings.mixUpDays, library, byId, workouts, routines, today],
   );
   // Manual swaps/removals apply on top of the generated list until the options change.
   const key = `${count}|${focus}|${location?.id}|${seed}`;

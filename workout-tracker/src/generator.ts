@@ -43,6 +43,8 @@ export type GenOptions = {
   /** Sets per exercise and rest (seconds) instead of the goal's defaults (time-boxed sessions). */
   sets?: number;
   restSec?: number;
+  /** Avoid exercises done in this many past days (0 = off; default two weeks). */
+  mixUpDays?: number;
 };
 
 export type GenExercise = { exercise: Exercise; sets: number; why: string };
@@ -120,7 +122,8 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
 
   const familiar = new Set(ctx.workouts.flatMap((w) => w.exercises.map((e) => e.exerciseId)));
   // Mix it up: exercises done in the last two weeks (days ago, most recent) are avoided when there's another option.
-  const recent = recentExercises(ctx.workouts, ctx.today);
+  const mixUp = opts.mixUpDays ?? RECENT_DAYS;
+  const recent = mixUp > 0 ? recentExercises(ctx.workouts, ctx.today, mixUp) : new Map<string, number>();
   const inRoutines = new Set(ctx.routines.flatMap((r) => r.exercises.flatMap((e) => [e.exerciseId, ...e.alternatives])));
   const exclude = new Set(opts.exclude ?? []);
   const pool = ctx.library.filter(
@@ -156,7 +159,7 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
       for (const m of e.secondary) if (recovery[m] < 0.4) s -= 0.3;
       if (STAPLES.has(e.id)) s += 0.6;
       const ago = recent.get(e.id);
-      if (ago != null) s -= RECENT_PENALTY * (0.4 + 0.6 * (1 - ago / RECENT_DAYS));
+      if (ago != null) s -= RECENT_PENALTY * (0.4 + 0.6 * (1 - ago / mixUp));
       else if (familiar.has(e.id)) s += 0.25;
       if (inRoutines.has(e.id)) s += 0.2;
       if (e.mechanic === 'compound') s += compoundSlot ? 0.45 : 0;
@@ -225,9 +228,9 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
 export const RECENT_DAYS = 14;
 const RECENT_PENALTY = 1.6;
 
-/** Exercises done in the last two weeks: id -> days since you last did it. */
-export function recentExercises(workouts: Workout[], today: string): Map<string, number> {
-  const since = addDays(today, -RECENT_DAYS);
+/** Exercises done in the last `days` (two weeks by default): id -> days since you last did it. */
+export function recentExercises(workouts: Workout[], today: string, days = RECENT_DAYS): Map<string, number> {
+  const since = addDays(today, -days);
   const out = new Map<string, number>();
   for (const w of workouts) {
     if (!w.endedAt || w.date < since || w.date > today) continue;

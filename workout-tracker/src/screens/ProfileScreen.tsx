@@ -158,7 +158,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
         <View style={[styles.row, { marginTop: 16 }]}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontWeight: '600' }}>Workout reminders</Text>
-            <Text style={{ color: t.muted, fontSize: 12.5 }}>On training days, plus a gentle nudge the day after a miss</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>{settings.coach ? 'On training days, plus a gentle nudge the day after a miss' : 'On your training days'}</Text>
           </View>
           <Switch value={settings.reminders} onValueChange={async (on) => updateSettings({ reminders: on ? await askPermission() : false })} trackColor={{ true: t.accent }} />
         </View>
@@ -181,6 +181,27 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             </Text>
           </View>
           <Switch value={!!settings.starter && !stage?.finished} onValueChange={(on) => updateSettings({ starter: on ? { startedOn: today } : null })} trackColor={{ true: t.good }} />
+          </View>
+        )}
+      </Card>
+
+      <Card t={t} title="Workout builder" icon="sparkles-outline">
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>Mix up exercises</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>
+              {settings.mixUpDays > 0
+                ? `Built workouts avoid exercises you did in the last ${settings.mixUpDays === 7 ? 'week' : `${settings.mixUpDays / 7} weeks`} when there’s another option.`
+                : 'Off: built workouts lean towards exercises you already know.'}
+            </Text>
+          </View>
+          <Switch value={settings.mixUpDays > 0} onValueChange={(on) => updateSettings({ mixUpDays: on ? 14 : 0 })} trackColor={{ true: t.accent }} />
+        </View>
+        {settings.mixUpDays > 0 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+            {[7, 14, 21, 28].map((d) => (
+              <Chip key={d} t={t} label={d === 7 ? '1 week' : `${d / 7} weeks`} on={settings.mixUpDays === d} onPress={() => updateSettings({ mixUpDays: d })} />
+            ))}
           </View>
         )}
       </Card>

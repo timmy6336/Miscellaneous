@@ -53,7 +53,7 @@ export function todaySession(o: {
   const minutes = o.minutes || (starter ? stage!.minutes : 45);
   const p = sessionPlan(minutes, profile.goal);
   const g = generateWorkout(
-    { count: p.count, focus: starter ? 'full' : 'auto', location: o.location, goal: profile.goal, experience: profile.experience, seed: o.seed ?? 1, sets: starter ? stage!.sets : p.sets, restSec: p.restSec },
+    { count: p.count, focus: starter ? 'full' : 'auto', location: o.location, goal: profile.goal, experience: profile.experience, seed: o.seed ?? 1, sets: starter ? stage!.sets : p.sets, restSec: p.restSec, mixUpDays: settings.mixUpDays },
     { library: o.library, byId: o.byId, workouts: o.workouts, routines: o.routines, today, now: o.now },
   );
   const title = starter ? `Starter week ${stage!.week}` : g.title;

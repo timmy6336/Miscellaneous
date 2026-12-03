@@ -166,6 +166,8 @@ export type Settings = {
    * that still recommends what to train.
    */
   coach: boolean;
+  /** Built workouts avoid exercises done in this many past days (0 = off). */
+  mixUpDays: number;
   /** First-run questions answered. */
   onboarded: boolean;
   /** Minutes you usually have ("Train now"); 0 = a routine's full length. */

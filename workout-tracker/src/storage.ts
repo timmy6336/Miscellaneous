@@ -19,6 +19,7 @@ export const KEYS = {
 export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5,
   genFocus: 'auto',
   coach: true,
+  mixUpDays: 14,
   onboarded: false,
   sessionMinutes: 30,
   planDays: [1, 3, 5],

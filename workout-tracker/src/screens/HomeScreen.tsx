@@ -56,7 +56,7 @@ export function HomeScreen({
   const session = useMemo(
     () => todaySession({ routines, workouts, byId, library, today, now: Date.now(), profile, settings: coach ? settings : { ...settings, starter: null }, location, minutes: asked, seed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [routines, workouts, byId, library, today, profile, settings.starter, coach, location, asked, seed],
+    [routines, workouts, byId, library, today, profile, settings.starter, settings.mixUpDays, coach, location, asked, seed],
   );
   const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
   const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
