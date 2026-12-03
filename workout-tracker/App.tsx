@@ -14,6 +14,9 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { RoutineEditor } from './src/screens/RoutineEditor';
 import { RoutinesScreen } from './src/screens/RoutinesScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
+import { StretchBuilder, BuildParams } from './src/screens/StretchBuilder';
+import { StretchPlayer } from './src/screens/StretchPlayer';
+import { StretchSession } from './src/screens/WorkoutScreen';
 import { startWorkout } from './src/session';
 import { StoreProvider, useStore } from './src/store';
 import { Theme } from './src/theme';
@@ -28,7 +31,9 @@ type Route =
   | { name: 'routine'; routine: Routine; isNew: boolean }
   | { name: 'past'; id: string }
   | { name: 'build' }
-  | { name: 'equipment' };
+  | { name: 'equipment' }
+  | { name: 'stretchBuild'; params: BuildParams }
+  | { name: 'stretchPlay'; session: StretchSession };
 
 export default function App() {
   return (
@@ -86,7 +91,26 @@ function Main() {
   const top = stack[stack.length - 1];
   let screen: React.ReactNode;
   if (top?.name === 'workout' && active) {
-    screen = <WorkoutScreen workout={active} onClose={pop} onOpenExercise={openExercise} />;
+    screen = (
+      <WorkoutScreen
+        workout={active}
+        onClose={pop}
+        onOpenExercise={openExercise}
+        onStretch={(session, replace) => (replace ? setStack((s) => [...s.slice(0, -1), { name: 'stretchPlay', session }]) : push({ name: 'stretchPlay', session }))}
+        onBuildStretch={() => push({ name: 'stretchBuild', params: { kind: 'pre', routineId: active.routineId } })}
+      />
+    );
+  } else if (top?.name === 'stretchPlay') {
+    screen = <StretchPlayer key={JSON.stringify(top.session.items).length + top.session.name} items={top.session.items} name={top.session.name} kind={top.session.kind} workoutId={top.session.workoutId} onClose={pop} />;
+  } else if (top?.name === 'stretchBuild') {
+    screen = (
+      <StretchBuilder
+        params={top.params}
+        onBack={pop}
+        onOpenExercise={openExercise}
+        onStart={(session) => setStack((s) => [...s.slice(0, -1), { name: 'stretchPlay', session }])}
+      />
+    );
   } else if (top?.name === 'exercise' && byId.get(top.id)) {
     screen = <ExerciseDetail key={top.id} exercise={byId.get(top.id)!} onBack={pop} />;
   } else if (top?.name === 'build') {
@@ -121,7 +145,15 @@ function Main() {
     screen = null;
     setTimeout(pop, 0);
   } else if (tab === 'routines') {
-    screen = <RoutinesScreen onEdit={(routine, isNew) => push({ name: 'routine', routine, isNew })} onStart={start} />;
+    screen = (
+      <RoutinesScreen
+        onEdit={(routine, isNew) => push({ name: 'routine', routine, isNew })}
+        onStart={start}
+        onEditStretch={(id) => push({ name: 'stretchBuild', params: { editId: id } })}
+        onNewStretch={() => push({ name: 'stretchBuild', params: {} })}
+        onStartStretch={(session) => push({ name: 'stretchPlay', session })}
+      />
+    );
   } else if (tab === 'history') {
     screen = <HistoryScreen onOpen={(id) => push({ name: 'past', id })} />;
   } else if (tab === 'library') {
@@ -129,7 +161,7 @@ function Main() {
   } else if (tab === 'profile') {
     screen = <ProfileScreen onEquipment={() => push({ name: 'equipment' })} />;
   } else {
-    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} />;
+    screen = <HomeScreen onStart={start} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} onStretch={(params) => push({ name: 'stretchBuild', params })} />;
   }
 
   return (

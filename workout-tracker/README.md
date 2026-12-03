@@ -38,6 +38,14 @@ A workout tracker for Android: save routines, run them with suggested weights an
   - avoids repeating the same movement;
   - prefers common, well-known exercises and ones you already do.
   Shuffle for another version, swap or remove single exercises, add your own, then start it or save it as a routine. Shows an estimated duration.
+- **Stretching.**
+  - **Warm-ups (before):** a minute of easy cardio, then moving stretches (arm circles, leg swings, open books, World's Greatest Stretch…).
+  - **Cool-downs (after):** held stretches for the muscles you just worked.
+  - **Mobility sessions:** longer sessions for rest days, aimed at what you've trained most this week.
+  - **Built to fit:** sessions are built for the muscles of the routine you're about to do or the workout you just did, to the length you pick (5–20 min). They use what you have where you are, with no partner stretches or foam rollers, and avoid repeating the same stretch three ways.
+  - **During workouts:** starting a workout shows a one-tap warm-up; finishing offers to cool down straight away. Home suggests a cool-down if you trained today without one.
+  - **Guided player:** a countdown for each move, “switch sides” prompts for one-sided stretches, photos and how-to, vibration between moves, and the screen stays on.
+  - **Saving and linking:** save sessions as stretch routines (Routines → Stretching), edit them, and link a saved warm-up/cool-down to any workout routine (or let it suggest one, or turn it off). Stretch sessions show on the History calendar.
 - **History:** a calendar with a coloured dot per routine on each training day, monthly totals, and every past workout with sets, volume, calories, effort and personal records. Repeat any past workout.
 - **Exercise pages:** photos that flip between start and end position, muscles, equipment, step-by-step form instructions, your best set, an estimated 1-rep-max chart and recent sessions.
 - **Not in the database?** Search **wger.de** (a free open exercise API) from the picker, or create your own exercise and say which muscles it works.
@@ -58,6 +66,11 @@ Every push that touches `workout-tracker/` runs the **Rep Log APK** GitHub Actio
 
 - [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) by yuhonas: public domain (Unlicense). Bundled in `src/data/exercises.json` (rebuild with `node scripts/build-exercises.mjs`); photos load from its GitHub repo.
 - [wger](https://wger.de): CC-BY-SA exercise data, looked up online on request.
+- [everkinetic data](https://github.com/everkinetic/data) by Greg Priday: CC BY-SA 4.0. 51 exercises not in the Free Exercise DB, with illustrations (loaded from its GitHub repo). Bundled in `src/data/extra.json`; the derived data is shared under the same licence.
+- [yoga-api](https://github.com/alexcumplido/yoga-api) by Alexandre Cumplido Bou: MIT. 43 yoga poses with descriptions, benefits and illustrations; the muscles each pose targets were tagged for this app. 25 are used as stretches.
+- 12 warm-up and stretch moves written for this app (`src/data/appStretches.ts`).
+
+Rebuild the extra data with `npx tsx scripts/build-extra.ts <everkinetic exercises.json> <yoga poses JSON>` (see the script header). Exercises already in the main database are skipped.
 
 ## Development
 
@@ -74,4 +87,5 @@ npm run typecheck
 - `src/equipment.ts`: equipment per place, what each exercise needs, substitutes
 - `src/generator.ts`: the workout builder
 - `src/wger.ts`: online lookup
+- `src/stretching.ts`: warm-up / cool-down / mobility builder
 - `App.tsx`, `src/screens/`, `src/components/`: the UI

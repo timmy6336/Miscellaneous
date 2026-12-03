@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_LOCATIONS } from './equipment';
+import { StretchLog, StretchRoutine } from './stretching';
 import { BodyEntry, Exercise, Profile, Routine, Settings, Workout } from './types';
 
 export const KEYS = {
@@ -9,6 +10,8 @@ export const KEYS = {
   profile: 'replog/profile/v1',
   body: 'replog/body/v1',
   settings: 'replog/settings/v1',
+  stretches: 'replog/stretches/v1',
+  stretchLogs: 'replog/stretch-logs/v1',
 };
 
 export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5, genFocus: 'auto' };
@@ -36,6 +39,10 @@ export type AppData = {
   profile: Profile;
   body: BodyEntry[];
   settings: Settings;
+  /** Saved stretch routines. */
+  stretches: StretchRoutine[];
+  /** Stretch sessions you've done. */
+  stretchLogs: StretchLog[];
 };
 
 async function load<T>(key: string, fallback: T): Promise<T> {
@@ -50,15 +57,17 @@ async function load<T>(key: string, fallback: T): Promise<T> {
 export const save = (key: string, value: unknown): Promise<void> => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
 
 export async function loadAll(): Promise<AppData> {
-  const [routines, workouts, exercises, profile, body, settings] = await Promise.all([
+  const [routines, workouts, exercises, profile, body, settings, stretches, stretchLogs] = await Promise.all([
     load<Routine[]>(KEYS.routines, []),
     load<Workout[]>(KEYS.workouts, []),
     load<Exercise[]>(KEYS.exercises, []),
     load<Partial<Profile>>(KEYS.profile, {}),
     load<BodyEntry[]>(KEYS.body, []),
     load<Partial<Settings>>(KEYS.settings, {}),
+    load<StretchRoutine[]>(KEYS.stretches, []),
+    load<StretchLog[]>(KEYS.stretchLogs, []),
   ]);
-  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: { ...DEFAULT_SETTINGS, ...settings }, stretches, stretchLogs };
 }
 
 export const BACKUP_KIND = 'replog-backup';
@@ -80,5 +89,7 @@ export function readBackup(text: string): AppData {
     profile: { ...DEFAULT_PROFILE, ...o.profile },
     body: o.body ?? [],
     settings: { ...DEFAULT_SETTINGS, ...o.settings },
+    stretches: o.stretches ?? [],
+    stretchLogs: o.stretchLogs ?? [],
   };
 }

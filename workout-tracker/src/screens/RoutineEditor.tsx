@@ -8,7 +8,7 @@ import { Button, Chip, Field, IconButton, Sheet, Stepper } from '../components/u
 import { MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
 import { GOALS, schemeFor } from '../training';
-import { shadow } from '../theme';
+import { shadow, Theme } from '../theme';
 import { newId, Routine, RoutineExercise } from '../types';
 
 export function RoutineEditor({ initial, isNew, onClose, onOpenExercise }: { initial: Routine; isNew: boolean; onClose: () => void; onOpenExercise: (id: string) => void }) {
@@ -113,6 +113,8 @@ export function RoutineEditor({ initial, isNew, onClose, onOpenExercise }: { ini
           );
         })}
         <Button t={t} kind="secondary" icon="add-circle-outline" label="Add exercise" onPress={() => setPicker({ mode: 'add' })} style={{ marginTop: 12 }} />
+        <StretchLink t={t} label="WARM-UP" kind="pre" value={r.warmupId} onChange={(warmupId) => set({ warmupId })} />
+        <StretchLink t={t} label="COOL-DOWN" kind="post" value={r.cooldownId} onChange={(cooldownId) => set({ cooldownId })} />
         <Field t={t} label="Notes" value={r.notes} onChangeText={(notes) => set({ notes })} multiline placeholder="Warm-up, equipment, anything" style={{ marginTop: 16 }} />
         {!isNew && (
           <Button
@@ -148,6 +150,24 @@ export function RoutineEditor({ initial, isNew, onClose, onOpenExercise }: { ini
       <Sheet t={t} visible={!!editing} onClose={() => setEditing(null)} title={editing?.name}>
         {editing && <ExerciseSettings e={r.exercises.find((x) => x.id === editing.id) ?? editing} onChange={(p) => setEx(editing.id, p)} onOpen={() => (setEditing(null), onOpenExercise(editing.exerciseId))} onSwap={() => setPicker({ mode: 'swap', id: editing.id })} onAlt={() => setPicker({ mode: 'alt', id: editing.id })} onRemove={() => (set({ exercises: r.exercises.filter((x) => x.id !== editing.id) }), setEditing(null))} />}
       </Sheet>
+    </View>
+  );
+}
+
+/** Pick a saved stretch routine for this routine, let the app suggest one, or skip. */
+function StretchLink({ t, label, kind, value, onChange }: { t: Theme; label: string; kind: 'pre' | 'post'; value: string | null | undefined; onChange: (v: string | null | undefined) => void }) {
+  const { stretches } = useStore();
+  const options = stretches.filter((s) => s.kind === kind || s.kind === 'mobility');
+  return (
+    <View style={{ marginTop: 16 }}>
+      <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6 }}>{label}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <Chip t={t} label="✨ Suggest one" on={value == null} onPress={() => onChange(undefined)} />
+        {options.map((s) => (
+          <Chip key={s.id} t={t} label={s.name} on={value === s.id} onPress={() => onChange(s.id)} />
+        ))}
+        <Chip t={t} label="None" on={value === 'none'} onPress={() => onChange('none')} />
+      </View>
     </View>
   );
 }

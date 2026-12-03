@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
+import { Segmented } from '../components/visual';
+import { formatDuration, KIND_LABEL, totalSeconds } from '../stretching';
+import { StretchSession } from './WorkoutScreen';
 import { SAMPLE_PLAN } from '../data/samplePlan';
 import { daysBetween } from '../dates';
 import { MUSCLE_LABEL } from '../exercises';
@@ -13,9 +16,66 @@ import { routineMuscles } from '../training';
 import { routineColor, shadow } from '../theme';
 import { newId, Routine } from '../types';
 
-export function RoutinesScreen({ onEdit, onStart }: { onEdit: (r: Routine, isNew: boolean) => void; onStart: (r: Routine) => void }) {
-  const { t, routines, setRoutines, byId, workouts, today, active } = useStore();
+export function RoutinesScreen({
+  onEdit,
+  onStart,
+  onEditStretch,
+  onNewStretch,
+  onStartStretch,
+}: {
+  onEdit: (r: Routine, isNew: boolean) => void;
+  onStart: (r: Routine) => void;
+  onEditStretch: (id: string) => void;
+  onNewStretch: () => void;
+  onStartStretch: (s: StretchSession) => void;
+}) {
+  const { t, routines, setRoutines, byId, workouts, today, active, stretches } = useStore();
   const [importing, setImporting] = useState(false);
+  const [tab, setTab] = useState<'workouts' | 'stretching'>('workouts');
+  if (tab === 'stretching')
+    return (
+      <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
+          <View style={styles.header}>
+            <Text style={[styles.h1, { color: t.text }]}>Routines</Text>
+          </View>
+          <Segmented t={t} value={tab} onChange={setTab} options={[{ value: 'workouts', label: 'Workouts' }, { value: 'stretching', label: 'Stretching' }]} />
+          <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginTop: 12 }}>
+            Saved warm-ups, cool-downs and mobility sessions. Link one to a workout routine (edit the routine) or let the app suggest one for whatever you're training.
+          </Text>
+          {stretches.length === 0 && (
+            <View style={[styles.empty, { backgroundColor: t.card }, shadow(t)]}>
+              <Text style={{ fontSize: 44 }}>🧘</Text>
+              <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', marginTop: 6 }}>No stretch routines yet</Text>
+              <Text style={{ color: t.muted, textAlign: 'center', lineHeight: 20, marginTop: 6 }}>Build one for a workout, tweak it, and save it to reuse.</Text>
+              <Button t={t} icon="add" label="Build a stretch routine" onPress={onNewStretch} style={{ marginTop: 16, alignSelf: 'stretch' }} />
+            </View>
+          )}
+          {stretches.map((s) => (
+            <Pressable key={s.id} onPress={() => onEditStretch(s.id)} style={({ pressed }) => [styles.card, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]}>
+              <View style={[styles.stripe, { backgroundColor: s.kind === 'pre' ? t.energy : s.kind === 'post' ? t.accent : t.good }]} />
+              <View style={{ flex: 1, padding: 14, paddingLeft: 16 }}>
+                <Text style={{ color: t.text, fontSize: 17, fontWeight: '800' }}>
+                  {KIND_LABEL[s.kind].emoji} {s.name}
+                </Text>
+                <Text style={{ color: t.muted, fontSize: 13 }}>
+                  {KIND_LABEL[s.kind].label} · {s.items.length} moves · {formatDuration(totalSeconds(s.items))}
+                </Text>
+                <Text style={{ color: t.text, fontSize: 13, marginTop: 6 }} numberOfLines={2}>
+                  {s.items.map((i) => byId.get(i.exerciseId)?.name ?? '?').join(' · ')}
+                </Text>
+                <Button t={t} kind="secondary" icon="play" label="Start" onPress={() => onStartStretch({ items: s.items, name: s.name, kind: s.kind, workoutId: s.kind === 'pre' ? active?.id ?? null : null })} style={{ marginTop: 12, paddingVertical: 9 }} />
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+        {stretches.length > 0 && (
+          <Pressable onPress={onNewStretch} style={[styles.fab, { backgroundColor: t.accent }, shadow(t, 3)]} accessibilityLabel="New stretch routine">
+            <Ionicons name="add" size={30} color="#fff" />
+          </Pressable>
+        )}
+      </View>
+    );
 
   const move = (i: number, d: number) => {
     const j = i + d;
@@ -32,6 +92,8 @@ export function RoutinesScreen({ onEdit, onStart }: { onEdit: (r: Routine, isNew
           <Text style={[styles.h1, { color: t.text }]}>Routines</Text>
           <IconButton t={t} icon="clipboard-outline" size={24} color={t.text} label="Import from text" onPress={() => setImporting(true)} />
         </View>
+        <Segmented t={t} value={tab} onChange={setTab} options={[{ value: 'workouts', label: 'Workouts' }, { value: 'stretching', label: 'Stretching' }]} />
+        <View style={{ height: 10 }} />
         {routines.length > 1 && <Text style={{ color: t.muted, fontSize: 13, marginBottom: 6 }}>The order here is your rotation: after one routine, the next is suggested.</Text>}
 
         {routines.length === 0 && (

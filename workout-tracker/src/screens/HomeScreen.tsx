@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bar } from '../components/visual';
 import { addDays, daysBetween, fromKey } from '../dates';
 import { isAvailable } from '../equipment';
+import { BuildParams } from './StretchBuilder';
 import { MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
 import { GOALS, muscleRecovery, recommend, recoveryList, routineMuscles, volumeOf } from '../training';
@@ -18,8 +19,8 @@ const greeting = () => {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, onEquipment }: { onStart: (r: Routine | null) => void; onResume: () => void; onRoutines: () => void; onProfile: () => void; onBuild: () => void; onEquipment: () => void }) {
-  const { t, routines, workouts, byId, today, profile, active, location } = useStore();
+export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, onEquipment, onStretch }: { onStart: (r: Routine | null) => void; onResume: () => void; onRoutines: () => void; onProfile: () => void; onBuild: () => void; onEquipment: () => void; onStretch: (p: BuildParams) => void }) {
+  const { t, routines, workouts, byId, today, profile, active, location, stretchLogs } = useStore();
   const now = Date.now();
   const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
   const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
@@ -96,6 +97,23 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, 
         </View>
       )}
 
+      {(() => {
+        const last = workouts.filter((w) => w.endedAt && w.date === today).sort((a, b) => b.startedAt - a.startedAt)[0];
+        if (!last || stretchLogs.some((l) => l.workoutId === last.id && l.kind === 'post')) return null;
+        return (
+          <Pressable onPress={() => onStretch({ kind: 'post', workoutId: last.id })} style={({ pressed }) => [styles.build, { backgroundColor: t.accentSoft, opacity: pressed ? 0.8 : 1 }]}>
+            <View style={[styles.buildIcon, { backgroundColor: t.card }]}>
+              <Text style={{ fontSize: 22 }}>🧘</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>Cool down from {last.name}</Text>
+              <Text style={{ color: t.muted, fontSize: 12.5 }}>A few minutes of stretching for the muscles you worked</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.faint} />
+          </Pressable>
+        );
+      })()}
+
       {!active && (
         <Pressable onPress={onBuild} style={({ pressed }) => [styles.build, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]}>
           <View style={[styles.buildIcon, { backgroundColor: t.energySoft }]}>
@@ -108,6 +126,17 @@ export function HomeScreen({ onStart, onResume, onRoutines, onProfile, onBuild, 
           <Ionicons name="chevron-forward" size={20} color={t.faint} />
         </Pressable>
       )}
+
+      <Pressable onPress={() => onStretch({ kind: active ? 'pre' : 'mobility' })} style={({ pressed }) => [styles.build, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]}>
+        <View style={[styles.buildIcon, { backgroundColor: t.goodSoft }]}>
+          <Text style={{ fontSize: 22 }}>🤸</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>Stretch</Text>
+          <Text style={{ color: t.muted, fontSize: 12.5 }}>Warm-up, cool-down or a mobility session</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={t.faint} />
+      </Pressable>
 
       {routines.length > 1 && !active && (
         <View style={{ marginTop: 18 }}>

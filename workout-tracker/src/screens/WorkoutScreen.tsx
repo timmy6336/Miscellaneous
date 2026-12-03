@@ -10,6 +10,7 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { equipmentLabel, isAvailable, missingFor, substitutes } from '../equipment';
 import { isBodyweight } from '../exercises';
+import { formatDuration, musclesOf, planStretches, StretchItem, StretchKind, totalSeconds, workoutMuscles } from '../stretching';
 import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
 import { activeMinutes, newRecords, volumeOf, workoutCalories } from '../training';
@@ -19,7 +20,9 @@ import { formatVolume, formatWeight, fromShown, unitLabel } from '../units';
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout: Workout; onClose: () => void; onOpenExercise: (id: string) => void }) {
+export type StretchSession = { items: StretchItem[]; name: string; kind: StretchKind; workoutId?: string | null };
+
+export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, onBuildStretch }: { workout: Workout; onClose: () => void; onOpenExercise: (id: string) => void; onStretch: (s: StretchSession, replace?: boolean) => void; onBuildStretch: () => void }) {
   useKeepAwake();
   const store = useStore();
   const { t, profile, byId, routines, workouts, today, settings, location, library } = store;
@@ -103,6 +106,33 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 140 + insets.bottom }} keyboardShouldPersistTaps="handled">
+        {doneSets === 0 && routine?.warmupId !== 'none' && !store.stretchLogs.some((l) => l.workoutId === w.id && l.kind === 'pre') && (() => {
+          const saved = routine?.warmupId ? store.stretches.find((s) => s.id === routine.warmupId) : null;
+          const session: StretchSession = saved
+            ? { items: saved.items, name: saved.name, kind: 'pre', workoutId: w.id }
+            : (() => {
+                const p = planStretches({ kind: 'pre', muscles: musclesOf(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId), minutes: 6, location }, library);
+                return { items: p.items, name: p.title, kind: 'pre' as const, workoutId: w.id };
+              })();
+          return (
+            <View style={[styles.warm, { backgroundColor: t.energySoft }]}>
+              <Text style={{ fontSize: 24 }}>🔥</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: t.text, fontWeight: '800' }}>Warm up first?</Text>
+                <Text style={{ color: t.muted, fontSize: 12.5 }}>
+                  {saved ? saved.name : `${session.items.length} moving stretches for what you're training`} · {formatDuration(totalSeconds(session.items))}
+                </Text>
+                <Pressable onPress={onBuildStretch} hitSlop={6}>
+                  <Text style={{ color: t.energy, fontSize: 12.5, fontWeight: '700', marginTop: 2 }}>Change</Text>
+                </Pressable>
+              </View>
+              <Pressable onPress={() => onStretch(session)} style={[styles.warmBtn, { backgroundColor: t.energy }]} accessibilityRole="button" accessibilityLabel="Start warm-up">
+                <Ionicons name="play" size={16} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '800' }}>Start</Text>
+              </Pressable>
+            </View>
+          );
+        })()}
         {w.exercises.map((e, i) => {
           const ex = byId.get(e.exerciseId);
           const bw = isBodyweight(ex) && e.sets.every((s) => s.weight == null);
@@ -266,7 +296,19 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise }: { workout
         )}
       </Sheet>
 
-      <FinishSheet visible={finishing} workout={w} onClose={() => setFinishing(false)} onSaved={onClose} />
+      <FinishSheet
+        visible={finishing}
+        workout={w}
+        cooldownDefault={routine?.cooldownId !== 'none'}
+        onClose={() => setFinishing(false)}
+        onSaved={(saved, cooldown) => {
+          if (!cooldown) return onClose();
+          const s = routine?.cooldownId ? store.stretches.find((x) => x.id === routine.cooldownId) : null;
+          if (s) return onStretch({ items: s.items, name: s.name, kind: 'post', workoutId: saved.id }, true);
+          const p = planStretches({ kind: 'post', muscles: workoutMuscles(saved, byId), minutes: 6, location }, library);
+          onStretch({ items: p.items, name: p.title, kind: 'post', workoutId: saved.id }, true);
+        }}
+      />
     </View>
   );
 }
@@ -317,10 +359,11 @@ function SetRow({ t, n, s, bw, units, onChange, onToggle, onRemove }: { t: Theme
   );
 }
 
-function FinishSheet({ visible, workout: w, onClose, onSaved }: { visible: boolean; workout: Workout; onClose: () => void; onSaved: () => void }) {
+function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }: { visible: boolean; workout: Workout; onClose: () => void; onSaved: (w: Workout, cooldown: boolean) => void; cooldownDefault: boolean }) {
   const store = useStore();
   const { t, profile, workouts, today, byId } = store;
   const [hr, setHr] = useState('');
+  const [cooldown, setCooldown] = useState(cooldownDefault);
   const [effort, setEffort] = useState<number | null>(null);
   if (!visible) return null;
   const u = profile.units;
@@ -339,9 +382,10 @@ function FinishSheet({ visible, workout: w, onClose, onSaved }: { visible: boole
       Alert.alert('No sets logged', 'Tick off at least one set, or discard the workout.');
       return;
     }
-    store.upsertWorkout({ ...draft, kcal: cals?.kcal ?? null });
+    const saved = { ...draft, kcal: cals?.kcal ?? null };
+    store.upsertWorkout(saved);
     onClose();
-    onSaved();
+    onSaved(saved, cooldown);
   };
 
   return (
@@ -373,7 +417,11 @@ function FinishSheet({ visible, workout: w, onClose, onSaved }: { visible: boole
         ))}
       </View>
       <Field t={t} label="Average heart rate (optional, from a watch)" value={hr} onChangeText={setHr} keyboardType="number-pad" placeholder="e.g. 125 bpm — makes the calorie estimate more accurate" />
-      <Button t={t} icon="checkmark-done" label="Save workout" onPress={finish} />
+      <Pressable onPress={() => setCooldown(!cooldown)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }} accessibilityRole="checkbox" accessibilityState={{ checked: cooldown }}>
+        <Ionicons name={cooldown ? 'checkbox' : 'square-outline'} size={22} color={t.accent} />
+        <Text style={{ color: t.text, flex: 1 }}>🧘 Cool down afterwards: a 6-minute stretch for the muscles you just worked</Text>
+      </Pressable>
+      <Button t={t} icon="checkmark-done" label={cooldown ? 'Save and cool down' : 'Save workout'} onPress={finish} />
     </Sheet>
   );
 }
@@ -403,6 +451,8 @@ const styles = StyleSheet.create({
   exHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   group: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   advice: { flexDirection: 'row', gap: 8, borderRadius: 12, padding: 10, marginBottom: 8 },
+  warm: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 12 },
+  warmBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   unavailable: { borderRadius: 12, padding: 10, marginBottom: 8 },
   altChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
   setHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, marginBottom: 2 },

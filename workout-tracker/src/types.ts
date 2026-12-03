@@ -40,6 +40,10 @@ export type Exercise = {
   imageUrls?: string[];
   /** Link back to the source page. */
   url?: string | null;
+  /** Bundled dataset it came from (main database if absent). */
+  origin?: 'everkinetic' | 'yoga' | 'app';
+  /** Done one side at a time (stretches/poses), if known. */
+  sides?: 1 | 2;
 };
 
 export type RoutineExercise = {
@@ -65,6 +69,9 @@ export type Routine = {
   name: string;
   exercises: RoutineExercise[];
   notes: string;
+  /** Saved stretch routine to warm up / cool down with (undefined = suggest one). 'none' = skip. */
+  warmupId?: string | null;
+  cooldownId?: string | null;
   createdAt: number;
   updatedAt: number;
 };

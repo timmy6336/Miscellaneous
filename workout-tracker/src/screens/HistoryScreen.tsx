@@ -6,6 +6,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Button, IconButton, MonthCalendar } from '../components/ui';
 import { relative, shortDate } from '../dates';
 import { MUSCLE_LABEL } from '../exercises';
+import { KIND_LABEL } from '../stretching';
 import { useStore } from '../store';
 import { activeMinutes, newRecords, volumeOf } from '../training';
 import { routineColor, shadow, Theme } from '../theme';
@@ -13,15 +14,18 @@ import { Muscle, Workout } from '../types';
 import { formatVolume, formatWeight, unitLabel } from '../units';
 
 export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
-  const { t, workouts, today, profile } = useStore();
+  const { t, workouts, today, profile, stretchLogs, deleteStretchLog } = useStore();
   const [month, setMonth] = useState(today);
   const [day, setDay] = useState<string | null>(null);
   const finished = useMemo(() => workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt - a.startedAt), [workouts]);
   const marks = useMemo(() => {
     const m: Record<string, string[]> = {};
     for (const w of finished) (m[w.date] ??= []).push(routineColor(w.name));
+    // Stretch-only days get a green dot.
+    for (const l of stretchLogs) if (!(m[l.date] ?? []).includes(t.good)) (m[l.date] ??= []).push(t.good);
     return m;
-  }, [finished]);
+  }, [finished, stretchLogs, t.good]);
+  const stretchShown = stretchLogs.filter((l) => (day ? l.date === day : l.date.slice(0, 7) === month.slice(0, 7))).sort((a, b) => b.startedAt - a.startedAt);
   const shown = day ? finished.filter((w) => w.date === day) : finished.filter((w) => w.date.slice(0, 7) === month.slice(0, 7));
   const monthCount = finished.filter((w) => w.date.slice(0, 7) === month.slice(0, 7)).length;
   const monthMin = finished.filter((w) => w.date.slice(0, 7) === month.slice(0, 7)).reduce((a, w) => a + activeMinutes(w), 0);
@@ -37,10 +41,32 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
       </View>
 
       <Text style={[styles.section, { color: t.muted }]}>{day ? `${shortDate(day, today)} · ${relative(day, today)}` : 'This month'}</Text>
-      {!shown.length && <Text style={{ color: t.faint }}>{day ? 'Rest day.' : 'No workouts this month yet.'}</Text>}
+      {!shown.length && !stretchShown.length && <Text style={{ color: t.faint }}>{day ? 'Rest day.' : 'No workouts this month yet.'}</Text>}
       {shown.map((w) => (
         <WorkoutCard key={w.id} t={t} w={w} units={profile.units} today={today} onPress={() => onOpen(w.id)} />
       ))}
+      {stretchShown.length > 0 && (
+        <View style={[styles.card, { backgroundColor: t.card, marginTop: 12 }, shadow(t)]}>
+          <Text style={{ color: t.text, fontWeight: '800', marginBottom: 4 }}>Stretching</Text>
+          {stretchShown.map((l) => (
+            <Pressable
+              key={l.id}
+              onLongPress={() => Alert.alert('Delete this stretch session?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteStretchLog(l.id) }])}
+              style={[styles.setRow, { borderColor: t.border, alignItems: 'center' }]}
+            >
+              <Text style={{ fontSize: 16, marginRight: 8 }}>{KIND_LABEL[l.kind].emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={1}>
+                  {l.name}
+                </Text>
+                <Text style={{ color: t.muted, fontSize: 12.5 }}>
+                  {shortDate(l.date, today)} · {Math.max(1, Math.round((l.endedAt - l.startedAt) / 60000))} min · {l.completed} of {l.items.length} stretches
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }

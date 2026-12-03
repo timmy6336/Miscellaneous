@@ -194,7 +194,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             icon="share-outline"
             label="Export"
             style={{ flex: 1 }}
-            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings }) })}
+            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings, stretches: store.stretches, stretchLogs: store.stretchLogs }) })}
           />
           <Button t={t} kind="secondary" icon="download-outline" label="Restore" style={{ flex: 1 }} onPress={() => setRestoring(true)} />
         </View>

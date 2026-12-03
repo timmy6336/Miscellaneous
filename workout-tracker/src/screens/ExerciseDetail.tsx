@@ -108,7 +108,17 @@ export function ExerciseDetail({ exercise: e, onBack }: { exercise: Exercise; on
           )}
         </View>
         <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>
-          {e.source === 'wger' ? 'From wger.de (CC-BY-SA). ' : e.source === 'custom' ? 'An exercise you added. ' : 'From the Free Exercise DB (public domain). '}
+          {e.source === 'wger'
+            ? 'From wger.de (CC-BY-SA). '
+            : e.source === 'custom'
+              ? 'An exercise you added. '
+              : e.origin === 'everkinetic'
+                ? 'From everkinetic (CC BY-SA 4.0), illustrations by Greg Priday. '
+                : e.origin === 'yoga'
+                  ? 'Pose from yoga-api by Alexandre Cumplido Bou (MIT). '
+                  : e.origin === 'app'
+                    ? 'Instructions written for this app. '
+                    : 'From the Free Exercise DB (public domain). '}
           {e.url && (
             <Text style={{ color: t.accent }} onPress={() => Linking.openURL(e.url!)}>
               View source

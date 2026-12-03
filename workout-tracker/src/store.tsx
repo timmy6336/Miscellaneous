@@ -4,6 +4,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AppState, useColorScheme } from 'react-native';
 import { dateKey } from './dates';
 import { Location } from './equipment';
+import { StretchLog, StretchRoutine } from './stretching';
 import { BUNDLED } from './exercises';
 import { AppData, KEYS, loadAll, save } from './storage';
 import { resolveTheme, Theme } from './theme';
@@ -28,6 +29,10 @@ type Store = AppData & {
   logBodyWeight: (date: string, kg: number) => void;
   updateSettings: (p: Partial<Settings>) => void;
   replaceAll: (d: AppData) => void;
+  upsertStretch: (r: StretchRoutine) => void;
+  deleteStretch: (id: string) => void;
+  addStretchLog: (l: StretchLog) => void;
+  deleteStretchLog: (id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -86,6 +91,13 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       setProfile: (p: Profile) => set('profile', p),
       logBodyWeight: (date: string, kg: number) => set('body', [...cur().body.filter((b) => b.date !== date), { date, weightKg: kg }].sort((a, b) => a.date.localeCompare(b.date))),
       updateSettings: (p: Partial<Settings>) => set('settings', { ...cur().settings, ...p }),
+      upsertStretch: (r: StretchRoutine) => {
+        const list = cur().stretches;
+        set('stretches', list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]);
+      },
+      deleteStretch: (id: string) => set('stretches', cur().stretches.filter((x) => x.id !== id)),
+      addStretchLog: (l: StretchLog) => set('stretchLogs', [...cur().stretchLogs, l]),
+      deleteStretchLog: (id: string) => set('stretchLogs', cur().stretchLogs.filter((x) => x.id !== id)),
       replaceAll: (d: AppData) => (Object.keys(d) as (keyof AppData)[]).forEach((k) => set(k, d[k] as never)),
     };
   }, [set]);

@@ -1,9 +1,13 @@
 // The exercise library (bundled Free Exercise DB + your own) and matching typed names to it.
 
+import { APP_STRETCHES } from './data/appStretches';
 import DB from './data/exercises.json';
+import EXTRA from './data/extra.json';
 import { Exercise, Muscle } from './types';
 
-export const BUNDLED: Exercise[] = DB as Exercise[];
+/** Free Exercise DB first (it's what routine names are matched against), then everkinetic, yoga poses and the app's own moves. */
+export const MAIN_DB: Exercise[] = DB as Exercise[];
+export const BUNDLED: Exercise[] = [...MAIN_DB, ...(EXTRA as Exercise[]), ...APP_STRETCHES];
 const BY_ID = new Map(BUNDLED.map((e) => [e.id, e]));
 
 const IMG_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
@@ -86,6 +90,11 @@ export function normalize(s: string): string {
     [/\bsquats\b/g, 'squat'],
     [/\blunges\b/g, 'lunge'],
     [/\bdeadlifts\b/g, 'deadlift'],
+    [/\bdead\s?lifts?\b/g, 'deadlift'],
+    [/\bpull\s?downs?\b/g, 'pulldown'],
+    [/\bpush\s?downs?\b/g, 'pushdown'],
+    [/\bsupermans\b/g, 'superman'],
+    [/\bhyperextensions\b/g, 'hyperextension'],
     [/\bextensions\b/g, 'extension'],
     [/\bbridges\b/g, 'bridge'],
     [/\bthrusts\b/g, 'thrust'],
@@ -245,7 +254,7 @@ function fuzzyScore(q: string[], e: Exercise, qNorm: string): number {
  * alias table (longest alias contained in the name, with equipment words
  * respected), then fuzzy word overlap.
  */
-export function matchExercise(name: string, library: Exercise[] = BUNDLED): Match | null {
+export function matchExercise(name: string, library: Exercise[] = MAIN_DB): Match | null {
   const qNorm = normalize(name);
   if (!qNorm) return null;
   const exact = library.find((e) => normalize(e.name) === qNorm);
@@ -260,6 +269,17 @@ export function matchExercise(name: string, library: Exercise[] = BUNDLED): Matc
     // (e.g. "kettlebell squat" isn't "Barbell Squat").
     const named = q.map((w) => EQUIPMENT_WORDS[w]).filter(Boolean);
     if (named.length && e.equipment && !named.includes(e.equipment) && !key.split(' ').some((w) => EQUIPMENT_WORDS[w])) continue;
+    // "Single leg squat with barbell" contains "squat" but is a different exercise:
+    // with 2+ extra meaningful words, a strong word-for-word match wins.
+    const extra = q.filter((w) => !key.split(' ').includes(w) && !EQUIPMENT_WORDS[w]).length;
+    if (extra >= 2) {
+      let fz: Match | null = null;
+      for (const c of library) {
+        const sc = fuzzyScore(q, c, qNorm);
+        if (!fz || sc > fz.score) fz = { exercise: c, score: sc, via: 'fuzzy' };
+      }
+      if (fz && fz.score >= 0.75) return fz;
+    }
     return { exercise: e, score: 0.9, via: 'alias' };
   }
   let best: Match | null = null;
