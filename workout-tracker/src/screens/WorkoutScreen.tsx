@@ -11,6 +11,7 @@ import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { equipmentLabel, isAvailable, missingFor, substitutes } from '../equipment';
 import { isBodyweight } from '../exercises';
 import { cooldownFor, formatDuration, StretchItem, StretchKind, totalSeconds, warmupFor } from '../stretching';
+import { saveWorkoutToHealth, workoutHeartRate } from '../health';
 import { sendToRecipeBook } from '../sendWorkout';
 import { exerciseLog, swapExercise } from '../session';
 import { useStore } from '../store';
@@ -456,6 +457,21 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
     }
     const saved = { ...draft, kcal: cals?.kcal ?? null };
     store.upsertWorkout(saved);
+    // Health Connect: use the watch's heart rate for calories, then save the session there.
+    if (store.settings.health)
+      (async () => {
+        let w = saved;
+        if (!w.avgHr) {
+          const hr = await workoutHeartRate(w.startedAt, w.endedAt!);
+          if (hr) {
+            const c = workoutCalories({ ...w, avgHr: hr }, profile, today, w.endedAt!);
+            w = { ...w, avgHr: hr, kcal: c?.kcal ?? w.kcal };
+            const latest = store.workouts.find((x) => x.id === w.id);
+            store.upsertWorkout({ ...(latest ?? saved), avgHr: w.avgHr, kcal: w.kcal });
+          }
+        }
+        await saveWorkoutToHealth(w);
+      })();
     onClose();
     onSaved(saved, cooldown);
   };

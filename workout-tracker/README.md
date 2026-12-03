@@ -4,6 +4,19 @@ A workout tracker for Android: save routines, run them with suggested weights an
 
 ## Features
 
+### Built to make the habit easy
+
+- **Train now**: one tap on the home screen gives today's whole session (warm-up, workout, cool-down) sized to the minutes you have: 10, 20, 30, 45, 60 or a routine's full length. Routines are cut down to fit (big lifts kept first); with no routine, one is built from what's rested.
+- **First run in about a minute**: goal, where you train, which days and how long, reminders, then straight into a first workout. Beginners can take the **4-week starter plan** (2 × 20 min building to 3 × 30 min).
+- **Weekly plan that forgives**: miss a planned day and the owed session moves to a free day ("make-up session") instead of the week being failed.
+- **Reminders** (local, no account): on training days, a gentle "never miss twice" nudge the day after a miss, and an optional daily 2-minute stretch that starts when you tap it.
+- **Consistency first**: days you showed up, week streaks and milestones. A stretch-only day counts as showing up.
+- **Too easy / just right / too hard** after each exercise shapes next time's weight and reps, and every exercise has **easier and harder versions** (wall/incline push-up ← push-up → decline push-up).
+- **Home-screen widget**: today's session, the week and your streak, with Train and Stretch buttons.
+- **Health Connect** (optional): weight and resting heart rate come in from your scale and watch, watch heart rate during a workout improves the calorie estimate, and finished workouts are saved there.
+- **Recipe Book link**: send a workout's calories to the Recipe Book food app, and pull your height, weight and age from it, each in one tap.
+- **Share** a workout or a milestone.
+
 - **Routines from plain text.** Paste a plan with a heading per day and one exercise per line, and each day becomes a routine. Every exercise is matched to a database of ~870 exercises, so it comes with instructions, main and helper muscles, equipment, level and photos. The sample 4-day upper/lower dumbbell plan is one tap away.
   - Notes after a dash are kept (“– hamstrings + glutes”).
   - “or …” and “/” give **alternatives** you can swap to mid-workout.

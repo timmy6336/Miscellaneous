@@ -2,7 +2,8 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { connectHealth, healthStatus, openHealthSettings, readHealth } from '../health';
 import { Button, Chip, Field, IconButton, Sheet } from '../components/ui';
 import { DAY } from '../dates';
 import { MINUTE_OPTIONS, starterStage } from '../habits';
@@ -226,6 +227,37 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
           </View>
         )}
       </Card>
+
+      {Platform.OS === 'android' && (
+        <Card t={t} title="Health Connect" icon="heart-outline">
+          <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginBottom: 10 }}>
+            Uses your scale and watch: weight and resting heart rate fill in here, heart rate during workouts makes calorie estimates more accurate, and finished workouts are saved to Health Connect.
+          </Text>
+          <View style={styles.row}>
+            <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>Connect to Health Connect</Text>
+            <Switch
+              value={settings.health}
+              trackColor={{ true: t.accent }}
+              onValueChange={async (on) => {
+                if (!on) return updateSettings({ health: false });
+                const status = await healthStatus();
+                if (status !== 'ready') return Alert.alert('Health Connect isn’t available', status === 'needs-update' ? 'Update Health Connect from the Play Store, then try again.' : 'Install Health Connect from the Play Store (built in from Android 14).');
+                const ok = await connectHealth();
+                updateSettings({ health: ok });
+                if (!ok) Alert.alert('No access given', 'You can allow it any time in Health Connect.', [{ text: 'OK' }, { text: 'Open Health Connect', onPress: openHealthSettings }]);
+                else {
+                  const h = await readHealth();
+                  if (h?.weightKg || h?.restingHr) {
+                    store.setProfile({ ...store.profile, weightKg: h.weightKg ?? store.profile.weightKg, restingHr: h.restingHr ?? store.profile.restingHr });
+                    if (h.weightKg) store.logBodyWeight(today, h.weightKg);
+                  }
+                  Alert.alert('Connected', [h?.weightKg ? 'Weight updated.' : null, h?.restingHr ? 'Resting heart rate updated.' : null, h?.stepsToday != null ? `${h.stepsToday.toLocaleString()} steps today.` : null].filter(Boolean).join(' ') || 'Workouts will be saved to Health Connect.');
+                }
+              }}
+            />
+          </View>
+        </Card>
+      )}
 
       <Card t={t} title="Recipe Book" icon="restaurant-outline">
         <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginBottom: 10 }}>If you use the Recipe Book food app, the two can share: workout calories go there, your body stats come here.</Text>

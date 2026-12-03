@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { parseProfileLink } from './src/link';
+import { readHealth } from './src/health';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BuildScreen } from './src/screens/BuildScreen';
 import { EquipmentScreen } from './src/screens/EquipmentScreen';
@@ -155,6 +156,22 @@ function Main() {
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Health Connect: pick up the latest weight and resting heart rate each day.
+  useEffect(() => {
+    if (!settings.health) return;
+    readHealth().then((h) => {
+      if (!h) return;
+      const s = storeRef.current;
+      const patch: Partial<typeof s.profile> = {};
+      if (h.weightKg && Math.abs(h.weightKg - (s.profile.weightKg ?? 0)) > 0.05) {
+        patch.weightKg = h.weightKg;
+        s.logBodyWeight(h.weighedAt ? h.weighedAt.slice(0, 10) : s.today, h.weightKg);
+      }
+      if (h.restingHr && h.restingHr !== s.profile.restingHr) patch.restingHr = h.restingHr;
+      if (Object.keys(patch).length) s.setProfile({ ...s.profile, ...patch });
+    });
+  }, [settings.health, today]);
 
   // Tapping a reminder: stretch reminders start the stretch; workout ones open Train.
   const response = useLastNotificationResponse();

@@ -174,6 +174,8 @@ export type Settings = {
   stretchTime: string;
   /** When the plan started (days before it don't count as missed). */
   planSince: string | null;
+  /** Health Connect: read weight/heart rate, save workouts. */
+  health: boolean;
   /** Offer to send workout calories to the Recipe Book app. */
   recipeBook: boolean;
   /** The 4-week starter path, if you're on it. */
