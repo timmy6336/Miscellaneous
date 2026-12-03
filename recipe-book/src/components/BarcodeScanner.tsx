@@ -78,5 +78,5 @@ const styles = StyleSheet.create({
   hint: { color: '#fff', fontSize: 16, fontWeight: '600', marginTop: 18, textShadowColor: '#000', textShadowRadius: 6 },
   permTitle: { color: '#fff', fontSize: 20, fontWeight: '800', marginTop: 14 },
   permText: { color: '#ccc', fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 21 },
-  permBtn: { backgroundColor: '#EC5B2C', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13, marginTop: 22 },
+  permBtn: { backgroundColor: '#EA580C', borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13, marginTop: 22 },
 });

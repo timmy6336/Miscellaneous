@@ -1,58 +1,30 @@
-const light = {
-  scheme: 'light' as 'light' | 'dark',
-  bg: '#FBF7F3',
-  card: '#FFFFFF',
-  elevated: '#FFFFFF',
-  text: '#221A16',
-  muted: '#7A6F68',
-  faint: '#BDB3AB',
-  border: '#EEE6DF',
-  accent: '#EC5B2C',
-  accentSoft: '#FDE9DF',
-  onAccent: '#FFFFFF',
-  sage: '#3E8E6E',
-  sageSoft: '#E3F2EB',
-  made: '#2E9461',
-  madeSoft: '#E2F3E9',
-  planned: '#3A6FD8',
-  plannedSoft: '#E4ECFB',
-  error: '#D0342C',
-  overlay: 'rgba(20,12,8,0.38)',
-  inputBg: '#F5EFE9',
-  protein: '#3B82D6',
-  carbs: '#E5A50A',
-  fat: '#D9547B',
-  star: '#F2B01E',
-  shadow: '#5A3A2A',
+import { ACCENTS, MACROS, NEUTRAL, STATUS } from './suite';
+
+// Colours come from the shared app-family tokens (suite.ts); orange is Recipe Book's own.
+const make = (mode: 'light' | 'dark') => {
+  const n = NEUTRAL[mode];
+  const s = STATUS[mode];
+  const a = ACCENTS.recipebook;
+  return {
+    scheme: mode as 'light' | 'dark',
+    ...n,
+    accent: mode === 'light' ? a.light : a.dark,
+    accentSoft: mode === 'light' ? a.softLight : a.softDark,
+    onAccent: '#FFFFFF',
+    sage: s.good,
+    sageSoft: s.goodSoft,
+    made: s.good,
+    madeSoft: s.goodSoft,
+    planned: s.info,
+    plannedSoft: s.infoSoft,
+    error: s.bad,
+    ...MACROS[mode],
+    star: mode === 'light' ? '#F2B01E' : '#F6C343',
+  };
 };
 
-const dark: typeof light = {
-  scheme: 'dark',
-  bg: '#141010',
-  card: '#1F1917',
-  elevated: '#28211E',
-  text: '#F4EDE7',
-  muted: '#A99E96',
-  faint: '#5F5550',
-  border: '#2F2724',
-  accent: '#FF7A45',
-  accentSoft: '#3B2117',
-  onAccent: '#FFFFFF',
-  sage: '#6CC39E',
-  sageSoft: '#173026',
-  made: '#55C487',
-  madeSoft: '#18301F',
-  planned: '#7FA2FF',
-  plannedSoft: '#1D2640',
-  error: '#FF6B6B',
-  overlay: 'rgba(0,0,0,0.6)',
-  inputBg: '#2A2320',
-  protein: '#6AA8F0',
-  carbs: '#F2C14E',
-  fat: '#F07FA0',
-  star: '#F6C343',
-  shadow: '#000000',
-};
+const light = make('light');
+const dark: typeof light = make('dark');
 
 export type Theme = typeof light;
 export type ThemeMode = 'system' | 'light' | 'dark';

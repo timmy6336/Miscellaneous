@@ -14,7 +14,7 @@
       "package": "com.timmy6336.quickscheduler",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#5B5BD6",
+        "backgroundColor": "#0D9488",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -35,6 +35,17 @@
         "llama.rn",
         {
           "enableOpenCLAndHexagon": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#0D9488",
+          "dark": {
+            "backgroundColor": "#0F0F14"
+          }
         }
       ]
     ]

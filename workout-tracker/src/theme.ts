@@ -1,54 +1,30 @@
-const light = {
-  scheme: 'light' as 'light' | 'dark',
-  bg: '#F5F6FB',
-  card: '#FFFFFF',
-  elevated: '#FFFFFF',
-  text: '#14152B',
-  muted: '#676A85',
-  faint: '#AEB1C7',
-  border: '#E6E8F2',
-  accent: '#4F46E5',
-  accentSoft: '#E8E7FD',
-  onAccent: '#FFFFFF',
-  energy: '#F97316',
-  energySoft: '#FFEDDC',
-  good: '#16A34A',
-  goodSoft: '#DCF5E5',
-  warn: '#D97706',
-  warnSoft: '#FDF0D5',
-  bad: '#DC2626',
-  badSoft: '#FDE2E2',
-  error: '#DC2626',
-  overlay: 'rgba(10,12,30,0.4)',
-  inputBg: '#EEF0F7',
-  shadow: '#1E1B4B',
+import { ACCENTS, NEUTRAL, STATUS } from './suite';
+
+// Colours come from the shared app-family tokens (suite.ts); indigo is Rep Log's own.
+const make = (mode: 'light' | 'dark') => {
+  const n = NEUTRAL[mode];
+  const s = STATUS[mode];
+  const a = ACCENTS.replog;
+  return {
+    scheme: mode as 'light' | 'dark',
+    ...n,
+    accent: mode === 'light' ? a.light : a.dark,
+    accentSoft: mode === 'light' ? a.softLight : a.softDark,
+    onAccent: '#FFFFFF',
+    energy: mode === 'light' ? '#F97316' : '#FB923C',
+    energySoft: mode === 'light' ? '#FFEDDC' : '#3A2414',
+    good: s.good,
+    goodSoft: s.goodSoft,
+    warn: s.warn,
+    warnSoft: s.warnSoft,
+    bad: s.bad,
+    badSoft: s.badSoft,
+    error: s.bad,
+  };
 };
 
-const dark: typeof light = {
-  scheme: 'dark',
-  bg: '#0D0E1A',
-  card: '#171829',
-  elevated: '#1F2035',
-  text: '#EEEFFA',
-  muted: '#9C9FBA',
-  faint: '#555872',
-  border: '#26283E',
-  accent: '#8B85FF',
-  accentSoft: '#26244D',
-  onAccent: '#FFFFFF',
-  energy: '#FB923C',
-  energySoft: '#3A2414',
-  good: '#4ADE80',
-  goodSoft: '#14301F',
-  warn: '#FBBF24',
-  warnSoft: '#33280F',
-  bad: '#F87171',
-  badSoft: '#3A1818',
-  error: '#F87171',
-  overlay: 'rgba(0,0,0,0.6)',
-  inputBg: '#20223A',
-  shadow: '#000000',
-};
+const light = make('light');
+const dark: typeof light = make('dark');
 
 export type Theme = typeof light;
 export type ThemeMode = 'system' | 'light' | 'dark';

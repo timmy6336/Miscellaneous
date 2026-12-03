@@ -6,7 +6,7 @@ import { WidgetData } from './data';
 
 const C = {
   light: { bg: '#4F46E5', text: '#FFFFFF', sub: '#DCDBFF', dot: '#6D66F0', btn: '#FFFFFF', btnText: '#4F46E5', ghost: '#6159EC' },
-  dark: { bg: '#1F2035', text: '#EEEFFA', sub: '#9C9FBA', dot: '#2C2E48', btn: '#8B85FF', btnText: '#FFFFFF', ghost: '#2C2E48' },
+  dark: { bg: '#1A1A21', text: '#F1F0F5', sub: '#A09FAD', dot: '#2A2A33', btn: '#8B85FF', btnText: '#FFFFFF', ghost: '#2A2A33' },
 } as const;
 const DONE = '#22C55E' as const;
 

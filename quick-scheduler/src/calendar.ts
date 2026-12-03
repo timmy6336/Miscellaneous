@@ -56,7 +56,7 @@ export async function createOwnCalendar(): Promise<string> {
   if (existing) return existing.id;
   const base = {
     title: OWN_CALENDAR_TITLE,
-    color: '#5B5BD6',
+    color: '#0D9488',
     entityType: Cal.EntityTypes.EVENT,
     name: 'quick-scheduler',
     ownerAccount: 'personal',
