@@ -160,6 +160,12 @@ export type Settings = {
   /** Workout builder preferences. */
   genCount: number;
   genFocus: Focus;
+  /**
+   * Habit coach: time-boxed sessions, streaks and milestones, the starter plan,
+   * feel buttons and "never miss twice" nudges. Off = a plain routine tracker
+   * that still recommends what to train.
+   */
+  coach: boolean;
   /** First-run questions answered. */
   onboarded: boolean;
   /** Minutes you usually have ("Train now"); 0 = a routine's full length. */

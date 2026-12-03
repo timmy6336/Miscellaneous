@@ -57,6 +57,9 @@ export function Onboarding({ onDone }: { onDone: (first: FirstRun | null) => voi
   const [remind, setRemind] = useState(true);
   const [time, setTime] = useState('17:30');
   const [starter, setStarter] = useState(true);
+  const [coachPref, setCoachPref] = useState<boolean | null>(null);
+  // The habit coach is on for beginners unless they say otherwise.
+  const coach = coachPref ?? exp === 'beginner';
   const beginner = exp === 'beginner';
 
   const finish = async (startNow: boolean) => {
@@ -66,6 +69,7 @@ export function Onboarding({ onDone }: { onDone: (first: FirstRun | null) => voi
     const reminders = remind ? await askPermission() : false;
     const patch: Partial<Settings> = {
       onboarded: true,
+      coach,
       locations,
       locationId,
       planDays: days,
@@ -73,11 +77,11 @@ export function Onboarding({ onDone }: { onDone: (first: FirstRun | null) => voi
       sessionMinutes: minutes,
       reminders,
       reminderTime: time,
-      starter: beginner && starter ? { startedOn: store.today } : null,
+      starter: coach && beginner && starter ? { startedOn: store.today } : null,
     };
     store.setProfile({ ...profile, goal, experience: exp, daysPerWeek: days.length });
     store.updateSettings(patch);
-    onDone(startNow ? { settings: patch, location: locations.find((l) => l.id === locationId) ?? null, minutes: beginner && starter ? STARTER[0].minutes : minutes } : null);
+    onDone(startNow ? { settings: patch, location: locations.find((l) => l.id === locationId) ?? null, minutes: coach && beginner && starter ? STARTER[0].minutes : minutes } : null);
   };
 
   const pages = [
@@ -160,7 +164,14 @@ export function Onboarding({ onDone }: { onDone: (first: FirstRun | null) => voi
           </View>
         )}
       </View>
-      {beginner && (
+      <View style={[styles.card, styles.row, { backgroundColor: t.card }, shadow(t)]}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontWeight: '700' }}>Habit coach</Text>
+          <Text style={{ color: t.muted, fontSize: 12.5 }}>Sessions sized to your time, streaks, gentle nudges. Turn off for a plain routine tracker with recommendations.</Text>
+        </View>
+        <Switch value={coach} onValueChange={setCoachPref} trackColor={{ true: t.good }} />
+      </View>
+      {coach && beginner && (
         <Pressable onPress={() => setStarter(!starter)} style={[styles.card, styles.row, { backgroundColor: starter ? t.goodSoft : t.card }, shadow(t)]} accessibilityRole="checkbox" accessibilityState={{ checked: starter }}>
           <Ionicons name={starter ? 'checkbox' : 'square-outline'} size={22} color={t.good} />
           <View style={{ flex: 1 }}>

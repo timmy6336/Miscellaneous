@@ -97,7 +97,7 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
 
   if (done) {
     const completed = completedRef.current;
-    const cons = kind !== 'pre' && completed > 0 ? consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today) : null;
+    const cons = settings.coach && kind !== 'pre' && completed > 0 ? consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today) : null;
     return (
       <View style={[styles.center, { backgroundColor: t.bg, paddingBottom: insets.bottom }]}>
         <Text style={{ fontSize: 64 }}>{KIND_LABEL[kind].emoji}</Text>

@@ -114,6 +114,17 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
       </Card>
 
       <Card t={t} title="Plan & reminders" icon="calendar-outline">
+        <View style={[styles.row, { marginBottom: 14 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>Habit coach</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>
+              {settings.coach
+                ? 'On: sessions sized to your time, streaks and milestones, feel buttons, gentle nudges after a missed day.'
+                : 'Off: your routines as written, tracking and recommendations, no streaks or nudges.'}
+            </Text>
+          </View>
+          <Switch value={settings.coach} onValueChange={(coach) => updateSettings(coach ? { coach } : { coach, starter: null, sessionMinutes: store.routines.length ? 0 : settings.sessionMinutes })} trackColor={{ true: t.good }} />
+        </View>
         <Text style={[styles.label, { color: t.muted }]}>TRAINING DAYS</Text>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => {
@@ -137,7 +148,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             );
           })}
         </View>
-        <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>Miss one and the week reshuffles onto your free days.</Text>
+        {settings.coach && <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>Miss one and the week reshuffles onto your free days.</Text>}
         <Text style={[styles.label, { color: t.muted, marginTop: 14 }]}>USUAL SESSION LENGTH</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {[...MINUTE_OPTIONS, 0].map((m) => (
@@ -161,6 +172,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
         </View>
         {settings.stretchReminder && <TimeField t={t} value={settings.stretchTime} onChange={(stretchTime) => updateSettings({ stretchTime })} />}
         {(settings.reminders || settings.stretchReminder) && <Text style={{ color: t.faint, fontSize: 12, marginTop: 6 }}>If reminders don’t arrive, allow notifications for Rep Log in your phone’s settings.</Text>}
+        {settings.coach && (
         <View style={[styles.row, { marginTop: 14 }]}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontWeight: '600' }}>4-week starter plan</Text>
@@ -169,7 +181,8 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             </Text>
           </View>
           <Switch value={!!settings.starter && !stage?.finished} onValueChange={(on) => updateSettings({ starter: on ? { startedOn: today } : null })} trackColor={{ true: t.good }} />
-        </View>
+          </View>
+        )}
       </Card>
 
       <Card t={t} title="Where you train" icon="location-outline">

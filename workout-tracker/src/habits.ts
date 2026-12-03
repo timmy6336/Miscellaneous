@@ -259,7 +259,7 @@ const TITLES = ['Time to train 💪', 'Your workout is ready', 'Quick session to
  * day after, and this week's reshuffled days get reminders too.
  */
 export function upcomingReminders(o: {
-  settings: Pick<Settings, 'planDays' | 'starter' | 'reminders' | 'reminderTime' | 'stretchReminder' | 'stretchTime' | 'sessionMinutes'> & { planSince?: string | null };
+  settings: Pick<Settings, 'planDays' | 'starter' | 'reminders' | 'reminderTime' | 'stretchReminder' | 'stretchTime' | 'sessionMinutes'> & { planSince?: string | null; coach?: boolean };
   active: Map<string, ActiveKind>;
   today: string;
   now: Date;
@@ -288,16 +288,16 @@ export function upcomingReminders(o: {
         out.push({
           id: `train-${d}`,
           at: when,
-          title: missedYesterday && i <= 1 ? 'Fresh start today' : TITLES[i % TITLES.length],
+          title: settings.coach !== false && missedYesterday && i <= 1 ? 'Fresh start today' : TITLES[i % TITLES.length],
           body:
-            missedYesterday && i <= 1
+            settings.coach !== false && missedYesterday && i <= 1
               ? 'Missed last time? No problem. Even 10 minutes today keeps the habit going.'
               : i === 0 && o.todayLabel
                 ? `${o.todayLabel}. Tap to start.`
                 : `Your ${minutes}-minute session is ready. Warm-up and cool-down included. Tap to start.`,
           action: 'train',
         });
-      } else if (when > now && !trainingDay(d) && i >= 1 && trainingDay(yesterday) && yesterday >= today) {
+      } else if (settings.coach !== false && when > now && !trainingDay(d) && i >= 1 && trainingDay(yesterday) && yesterday >= today) {
         // Never miss twice: only fires if yesterday's session didn't happen (it'd be rescheduled away otherwise).
         out.push({ id: `catchup-${d}`, at: when, title: 'Never miss twice', body: 'Yesterday slipped by. A 10-minute session or a 5-minute stretch today keeps your streak alive.', action: 'train' });
       }

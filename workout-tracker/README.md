@@ -6,6 +6,8 @@ A workout tracker for Android: save routines, run them with suggested weights an
 
 ### Built to make the habit easy
 
+All of this is the **habit coach**, on by default for beginners. Turn it off in Profile → Plan & reminders for a plain routine tracker: routines as written, logging, progression and "what to train today" recommendations, without time-boxed sessions, streaks, feel buttons or nudges.
+
 - **Train now**: one tap on the home screen gives today's whole session (warm-up, workout, cool-down) sized to the minutes you have: 10, 20, 30, 45, 60 or a routine's full length. Routines are cut down to fit (big lifts kept first); with no routine, one is built from what's rested.
 - **First run in about a minute**: goal, where you train, which days and how long, reminders, then straight into a first workout. Beginners can take the **4-week starter plan** (2 × 20 min building to 3 × 30 min).
 - **Weekly plan that forgives**: miss a planned day and the owed session moves to a free day ("make-up session") instead of the week being failed.

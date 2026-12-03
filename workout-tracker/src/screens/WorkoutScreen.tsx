@@ -233,7 +233,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
                 <Ionicons name="add" size={18} color={t.accent} />
                 <Text style={{ color: t.accent, fontWeight: '700' }}>Add set</Text>
               </Pressable>
-              {e.sets.length > 0 && e.sets.every((s) => s.done) && (
+              {settings.coach && e.sets.length > 0 && e.sets.every((s) => s.done) && (
                 <View style={[styles.feelBox, { backgroundColor: t.inputBg }]}>
                   <Text style={{ color: t.muted, fontSize: 12.5, fontWeight: '700' }}>How did that feel? Next time adjusts to it.</Text>
                   <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
@@ -495,12 +495,14 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
           ))}
         </View>
       )}
-      <View style={[styles.streak, { backgroundColor: t.goodSoft }]}>
-        <Text style={{ fontSize: 22 }}>{cons.today ? '🎉' : '🔥'}</Text>
-        <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>
-          {cons.today ?? `Day ${cons.days} of showing up.`} {cons.streak > 0 ? `${cons.streak}-week streak.` : `${cons.thisWeek} of ${cons.target} this week.`}
-        </Text>
-      </View>
+      {store.settings.coach && (
+        <View style={[styles.streak, { backgroundColor: t.goodSoft }]}>
+          <Text style={{ fontSize: 22 }}>{cons.today ? '🎉' : '🔥'}</Text>
+          <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>
+            {cons.today ?? `Day ${cons.days} of showing up.`} {cons.streak > 0 ? `${cons.streak}-week streak.` : `${cons.thisWeek} of ${cons.target} this week.`}
+          </Text>
+        </View>
+      )}
       {skipped > 0 && <Text style={{ color: t.muted, marginBottom: 8 }}>{skipped} exercise{skipped > 1 ? 's' : ''} with no sets ticked won’t be saved.</Text>}
       <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6 }}>HOW HARD WAS IT?</Text>
       <View style={{ flexDirection: 'row', gap: 4, marginBottom: 12 }}>

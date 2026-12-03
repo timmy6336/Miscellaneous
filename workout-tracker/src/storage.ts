@@ -18,6 +18,7 @@ export const KEYS = {
 
 export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5,
   genFocus: 'auto',
+  coach: true,
   onboarded: false,
   sessionMinutes: 30,
   planDays: [1, 3, 5],
@@ -88,6 +89,8 @@ export async function loadAll(): Promise<AppData> {
     s.onboarded = true;
     // ...and keep getting their routines at full length.
     if (settings.sessionMinutes === undefined && routines.length) s.sessionMinutes = 0;
+    // Only beginners get the habit coach switched on for them.
+    if (settings.coach === undefined) s.coach = profile.experience === 'beginner';
   }
   // Plan days from the old "workouts per week" number, starting now.
   if (settings.planDays === undefined && profile.daysPerWeek) s.planDays = defaultPlanDays(profile.daysPerWeek);

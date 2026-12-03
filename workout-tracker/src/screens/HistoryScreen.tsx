@@ -36,11 +36,13 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Text style={[styles.h1, { color: t.text }]}>History</Text>
-      <View style={[styles.card, styles.consistency, { backgroundColor: t.card }, shadow(t)]}>
-        <Big t={t} value={String(cons.days)} label="days you showed up" />
-        <Big t={t} value={cons.streak ? `🔥 ${cons.streak}` : '0'} label="week streak" />
-        <Big t={t} value={String(cons.best)} label="best streak" />
-      </View>
+      {settings.coach && (
+        <View style={[styles.card, styles.consistency, { backgroundColor: t.card }, shadow(t)]}>
+          <Big t={t} value={String(cons.days)} label="days you showed up" />
+          <Big t={t} value={cons.streak ? `🔥 ${cons.streak}` : '0'} label="week streak" />
+          <Big t={t} value={String(cons.best)} label="best streak" />
+        </View>
+      )}
       <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
         <MonthCalendar t={t} month={month} onMonth={(m) => (setMonth(m), setDay(null))} selected={day} onSelect={(d) => setDay(day === d ? null : d)} today={today} marks={marks} />
         <Text style={{ color: t.muted, textAlign: 'center', marginTop: 8, fontSize: 13 }}>

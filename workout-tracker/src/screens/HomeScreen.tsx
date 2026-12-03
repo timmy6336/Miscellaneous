@@ -13,7 +13,7 @@ import { MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
 import { GOALS, muscleRecovery, recommend, recoveryList, routineMuscles, volumeOf } from '../training';
 import { recoveryColor, recoverySoft, routineColor, shadow, Theme } from '../theme';
-import { Routine } from '../types';
+import { Profile, Routine } from '../types';
 import { formatVolume, unitLabel } from '../units';
 
 const greeting = () => {
@@ -49,11 +49,14 @@ export function HomeScreen({
   const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
   const plan = useMemo(() => weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince), [settings, active_, today]);
   const cons = useMemo(() => consistency(active_, plan.target, today), [active_, plan.target, today]);
-  const stage = starterStage(settings.starter, today);
+  const coach = settings.coach;
+  const stage = coach ? starterStage(settings.starter, today) : null;
+  // Without the coach, routines are done as written.
+  const asked = !coach && routines.length ? 0 : minutes;
   const session = useMemo(
-    () => todaySession({ routines, workouts, byId, library, today, now: Date.now(), profile, settings, location, minutes, seed }),
+    () => todaySession({ routines, workouts, byId, library, today, now: Date.now(), profile, settings: coach ? settings : { ...settings, starter: null }, location, minutes: asked, seed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [routines, workouts, byId, library, today, profile, settings.starter, location, minutes, seed],
+    [routines, workouts, byId, library, today, profile, settings.starter, coach, location, asked, seed],
   );
   const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
   const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
@@ -107,7 +110,8 @@ export function HomeScreen({
         <TodayCard
           t={t}
           session={session}
-          minutes={minutes}
+          minutes={asked}
+          coach={coach}
           setMinutes={(m) => (setMinutes(m), updateSettings({ sessionMinutes: m }))}
           plan={plan}
           today={today}
@@ -122,7 +126,7 @@ export function HomeScreen({
         />
       )}
 
-      {!!cons.today && (
+      {coach && !!cons.today && (
         <View style={[styles.milestone, { backgroundColor: t.energySoft }]}>
           <Text style={{ fontSize: 28 }}>🎉</Text>
           <View style={{ flex: 1 }}>
@@ -140,7 +144,7 @@ export function HomeScreen({
         </View>
       )}
 
-      <WeekCard t={t} plan={plan} cons={cons} stage={stage} today={today} names={new Map(finished.filter((w) => w.date >= weekStart).map((w) => [w.date, w.name]))} kcal={weekKcal} onPlan={onProfile} />
+      <WeekCard t={t} coach={coach} volume={weekVol} units={u} plan={plan} cons={cons} stage={stage} today={today} names={new Map(finished.filter((w) => w.date >= weekStart).map((w) => [w.date, w.name]))} kcal={weekKcal} onPlan={onProfile} />
 
       {(() => {
         const last = workouts.filter((w) => w.endedAt && w.date === today).sort((a, b) => b.startedAt - a.startedAt)[0];
@@ -255,6 +259,7 @@ function TodayCard({
   session,
   minutes,
   setMinutes,
+  coach,
   plan,
   today,
   stage,
@@ -270,6 +275,7 @@ function TodayCard({
   session: TodaySession;
   minutes: number;
   setMinutes: (m: number) => void;
+  coach: boolean;
   plan: WeekPlan;
   today: string;
   stage: StarterStage | null;
@@ -284,7 +290,13 @@ function TodayCard({
   const todayStatus = plan.days.find((d) => d.date === today)?.status;
   const rest = hasRoutines && session.rec.rest && !trainedToday;
   const starter = stage && !stage.finished;
-  const kicker = trainedToday
+  const kicker = !coach
+    ? trainedToday
+      ? 'TRAINED TODAY ✓'
+      : rest
+        ? 'SUGGESTED: REST DAY'
+        : 'SUGGESTED FOR TODAY'
+    : trainedToday
     ? 'DONE TODAY ✓ · BONUS SESSION?'
     : starter
       ? `STARTER PLAN · WEEK ${stage!.week} OF 4`
@@ -301,19 +313,22 @@ function TodayCard({
   if (trainedToday && !bonus)
     return (
       <View style={[styles.hero, { backgroundColor: t.good }, shadow(t, 2)]}>
-        <Text style={styles.heroKicker}>DONE TODAY ✓</Text>
-        <Text style={styles.heroTitle}>Nice work 🎉</Text>
+        <Text style={styles.heroKicker}>{coach ? 'DONE TODAY ✓' : 'TRAINED TODAY ✓'}</Text>
+        <Text style={styles.heroTitle}>{coach ? 'Nice work 🎉' : 'Recover 🌿'}</Text>
         <Text style={styles.heroSub}>
-          {plan.remaining ? `${plan.done} of ${plan.target} this week. ` : 'Week complete. '}Recover, eat some protein and sleep well. That’s where the progress happens.
+          {plan.remaining ? `${plan.done} of ${plan.target} this week. ` : 'Week complete. '}
+          {coach ? 'Recover, eat some protein and sleep well. That’s where the progress happens.' : 'Next suggestion tomorrow, based on what’s recovered.'}
         </Text>
         <View style={styles.heroLinks}>
-          <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
-            <Text style={{ fontSize: 13 }}>🧘</Text>
-            <Text style={styles.heroLinkText}>Stretch 5 min</Text>
-          </Pressable>
+          {coach && (
+            <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+              <Text style={{ fontSize: 13 }}>🧘</Text>
+              <Text style={styles.heroLinkText}>Stretch 5 min</Text>
+            </Pressable>
+          )}
           <Pressable onPress={() => setBonus(true)} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
             <Ionicons name="add-circle-outline" size={15} color="#fff" />
-            <Text style={styles.heroLinkText}>Bonus session</Text>
+            <Text style={styles.heroLinkText}>{coach ? 'Bonus session' : 'Train again'}</Text>
           </Pressable>
         </View>
       </View>
@@ -324,8 +339,10 @@ function TodayCard({
     <View style={[styles.hero, { backgroundColor: bg }, shadow(t, 2)]}>
       <Text style={styles.heroKicker}>{kicker}</Text>
       <Text style={styles.heroTitle}>{session.title}</Text>
-      {rest && <Text style={styles.heroSub}>{session.rec.headline} Here’s something light if you still want to move.</Text>}
+      {!coach && !rest && session.source === 'routine' && <Text style={styles.heroSub}>{session.rec.headline}</Text>}
+      {rest && <Text style={styles.heroSub}>{session.rec.headline}{coach ? ' Here’s something light if you still want to move.' : ' Or, if you’re training anyway:'}</Text>}
       {starter && !rest && <Text style={styles.heroSub}>{stage!.focus}</Text>}
+      {(coach || session.source !== 'routine') && (
       <View style={styles.minRow} accessibilityRole="radiogroup" accessibilityLabel="Minutes you have">
         <Ionicons name="time-outline" size={16} color="rgba(255,255,255,0.85)" />
         {options.map((o) => {
@@ -337,6 +354,7 @@ function TodayCard({
           );
         })}
       </View>
+      )}
       <Text style={[styles.heroSub, { marginTop: 8 }]}>
         About {session.minutes} min: warm-up, {n} exercise{n === 1 ? '' : 's'}, cool-down
       </Text>
@@ -358,22 +376,24 @@ function TodayCard({
           <Ionicons name="options-outline" size={15} color="#fff" />
           <Text style={styles.heroLinkText}>{hasRoutines && session.source === 'routine' ? 'Other routine' : 'Customise'}</Text>
         </Pressable>
-        <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
-          <Text style={{ fontSize: 13 }}>🧘</Text>
-          <Text style={styles.heroLinkText}>Just stretch 5 min</Text>
-        </Pressable>
+        {coach && (
+          <Pressable onPress={onStretch} hitSlop={6} style={styles.heroLink} accessibilityRole="button">
+            <Text style={{ fontSize: 13 }}>🧘</Text>
+            <Text style={styles.heroLinkText}>Just stretch 5 min</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
 }
 
-function WeekCard({ t, plan, cons, stage, today, names, kcal, onPlan }: { t: Theme; plan: WeekPlan; cons: ReturnType<typeof consistency>; stage: StarterStage | null; today: string; names: Map<string, string>; kcal: number; onPlan: () => void }) {
+function WeekCard({ t, coach, volume, units, plan, cons, stage, today, names, kcal, onPlan }: { t: Theme; coach: boolean; volume: number; units: Profile['units']; plan: WeekPlan; cons: ReturnType<typeof consistency>; stage: StarterStage | null; today: string; names: Map<string, string>; kcal: number; onPlan: () => void }) {
   const moved = plan.days.filter((d) => d.status === 'moved');
   const missed = plan.days.filter((d) => d.status === 'missed');
   const note =
     plan.remaining === 0
-      ? `${plan.target === 1 ? 'Done' : `All ${plan.target} done`} this week. Anything more is a bonus.`
-      : moved.length && missed.length
+      ? `${plan.target === 1 ? 'Done' : `All ${plan.target} done`} this week.${coach ? ' Anything more is a bonus.' : ''}`
+      : coach && moved.length && missed.length
         ? `Missed ${missed.map((d) => DAY[fromKey(d.date).getDay()]).join(', ')}? No problem: moved to ${moved.map((d) => (d.date === today ? 'today' : DAY[fromKey(d.date).getDay()])).join(' and ')}.`
         : `${plan.done} of ${plan.target} done · ${plan.remaining} to go`;
   return (
@@ -402,12 +422,20 @@ function WeekCard({ t, plan, cons, stage, today, names, kcal, onPlan }: { t: The
         })}
       </View>
       <Text style={{ color: t.muted, fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>{note}</Text>
-      <View style={styles.stats}>
-        <Stat t={t} value={cons.streak ? `🔥 ${cons.streak}` : '—'} label={cons.streak === 1 ? 'week streak' : 'week streak'} />
-        <Stat t={t} value={String(cons.days)} label="days showed up" />
-        <Stat t={t} value={kcal ? `~${kcal}` : '—'} label="kcal this week" />
-      </View>
-      {cons.nextDays != null && (
+      {coach ? (
+        <View style={styles.stats}>
+          <Stat t={t} value={cons.streak ? `🔥 ${cons.streak}` : '—'} label="week streak" />
+          <Stat t={t} value={String(cons.days)} label="days showed up" />
+          <Stat t={t} value={kcal ? `~${kcal}` : '—'} label="kcal this week" />
+        </View>
+      ) : (
+        <View style={styles.stats}>
+          <Stat t={t} value={`${plan.done}/${plan.target}`} label="workouts" />
+          <Stat t={t} value={formatVolume(volume, units)} label={`${unitLabel(units)} lifted`} />
+          <Stat t={t} value={kcal ? `~${kcal}` : '—'} label="kcal burned" />
+        </View>
+      )}
+      {coach && cons.nextDays != null && (
         <Text style={{ color: t.faint, fontSize: 12, textAlign: 'center', marginTop: 8 }}>
           {cons.nextDays - cons.days} more day{cons.nextDays - cons.days === 1 ? '' : 's'} to your {cons.nextDays}-day milestone{cons.best > cons.streak ? ` · best streak ${cons.best} weeks` : ''}
         </Text>

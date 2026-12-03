@@ -169,3 +169,11 @@ test('links with Recipe Book', async () => {
   assert.equal(workoutLink(w), `recipebook://workout?id=${today}&date=${today}&name=Upper%20A&kcal=313&min=60`);
   assert.equal(workoutLink({ ...w, kcal: null }), null);
 });
+
+test('with the habit coach off, no "never miss twice" nudges', () => {
+  const settings = { planDays: [1, 3, 5], starter: null, reminders: true, reminderTime: '18:00', stretchReminder: false, stretchTime: '21:00', sessionMinutes: 0, coach: false };
+  const r = upcomingReminders({ settings, active: activeDays([done('2026-11-30')], []), today, now: new Date(2026, 11, 3, 9, 0), days: 7 });
+  assert.ok(r.length > 0 && r.every((x) => !x.id.startsWith('catchup-')));
+  const r2 = upcomingReminders({ settings: { ...settings, planDays: [1, 3, 4] }, active: activeDays([done('2026-11-30')], []), today, now: new Date(2026, 11, 3, 9, 0), days: 1 });
+  assert.doesNotMatch(r2[0].body, /No problem/);
+});
