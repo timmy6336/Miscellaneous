@@ -15,7 +15,7 @@ const greeting = () => {
   return h < 5 ? 'Late-night snack?' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-export function RecipeList({ onOpen, onNew, onManageCategories, onSettings }: { onOpen: (id: string) => void; onNew: () => void; onManageCategories: () => void; onSettings: () => void }) {
+export function RecipeList({ onOpen, onNew, onManageCategories, onSettings, onFind }: { onOpen: (id: string) => void; onNew: () => void; onManageCategories: () => void; onSettings: () => void; onFind: () => void }) {
   const { t, recipes, today, categories } = useStore();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>('recent');
@@ -38,6 +38,7 @@ export function RecipeList({ onOpen, onNew, onManageCategories, onSettings }: { 
             <Text style={[styles.h1, { color: t.text }]}>Your recipes</Text>
           </View>
           {recipes.length > 1 && <RoundIcon t={t} icon="dice-outline" label="What should I cook?" onPress={surprise} />}
+          <RoundIcon t={t} icon="globe-outline" label="Find recipes" onPress={onFind} />
           <RoundIcon t={t} icon="settings-outline" label="Settings" onPress={onSettings} />
         </View>
         <View style={[styles.search, { backgroundColor: t.card }, shadow(t)]}>
@@ -85,6 +86,10 @@ export function RecipeList({ onOpen, onNew, onManageCategories, onSettings }: { 
             {!recipes.length && (
               <Text style={[styles.emptyText, { color: t.muted }]}>Tap + to add one. You can paste a whole recipe and it'll be split into ingredients and steps.</Text>
             )}
+            <Pressable onPress={onFind} style={[styles.findBtn, { backgroundColor: t.accentSoft }]} accessibilityRole="button">
+              <Ionicons name="globe-outline" size={18} color={t.accent} />
+              <Text style={{ color: t.accent, fontWeight: '700' }}>{query.trim() ? `Find “${query.trim()}” recipes online` : 'Find recipes online'}</Text>
+            </Pressable>
           </View>
         }
         renderItem={({ item: r }) => <RecipeCard t={t} r={r} today={today} onPress={() => onOpen(r.id)} />}
@@ -216,5 +221,6 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingTop: 50, gap: 8, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 18, fontWeight: '700' },
   emptyText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  findBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, marginTop: 16 },
   fab: { position: 'absolute', right: 20, bottom: 24, width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
 });

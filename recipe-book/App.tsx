@@ -9,6 +9,7 @@ import { ManageCategoriesSheet } from './src/components/Categories';
 import { Sheet } from './src/components/ui';
 import { categoryCounts, emptyRecipe, removeCategory } from './src/recipes';
 import { CalendarScreen } from './src/screens/CalendarScreen';
+import { FindRecipes } from './src/screens/FindRecipes';
 import { BatchScreen } from './src/screens/BatchScreen';
 import { RecipeDetail } from './src/screens/RecipeDetail';
 import { RecipeEditor } from './src/screens/RecipeEditor';
@@ -25,7 +26,7 @@ import { Recipe } from './src/types';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'recipes' | 'today' | 'progress' | 'plan' | 'shopping';
-type Route = { name: 'detail'; id: string } | { name: 'batch'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' } | { name: 'profile' };
+type Route = { name: 'detail'; id: string } | { name: 'batch'; id: string } | { name: 'edit'; recipe: Recipe; isNew: boolean } | { name: 'settings' } | { name: 'profile' } | { name: 'find' };
 
 export default function App() {
   return (
@@ -133,6 +134,8 @@ function Main() {
   } else if (top?.name === 'batch') {
     const recipe = recipes.find((r) => r.id === top.id);
     screen = recipe ? <BatchScreen recipe={recipe} onBack={pop} /> : null;
+  } else if (top?.name === 'find') {
+    screen = <FindRecipes onBack={pop} onOpen={(id) => setStack((s) => [...s.slice(0, -1), { name: 'detail', id }])} />;
   } else if (top?.name === 'settings') {
     screen = <SettingsScreen onBack={pop} onManageCategories={() => setManaging(true)} onProfile={() => push({ name: 'profile' })} />;
   } else if (top?.name === 'profile') {
@@ -152,6 +155,7 @@ function Main() {
         onNew={() => push({ name: 'edit', recipe: emptyRecipe(), isNew: true })}
         onManageCategories={() => setManaging(true)}
         onSettings={() => push({ name: 'settings' })}
+        onFind={() => push({ name: 'find' })}
       />
     );
   }

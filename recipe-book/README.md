@@ -1,5 +1,7 @@
 # Recipe Book
 
+> **Find recipes** (🌐 on the recipe list): search by the ingredients you want to use ("chicken, soy sauce" lists meals with both first) or by name, from your own recipes and [TheMealDB](https://www.themealdb.com); or paste a link to almost any recipe page and it's imported (ingredients, steps, times, servings, photo) from the recipe data the page publishes for search engines.
+
 > **Track what I eat** (Settings, and asked on first launch) switches the food log, goals, weight progress and the Today/Progress tabs on or off. Off, Recipe Book is just recipes, meal plan and shopping list.
 
 A phone app for keeping your recipes, tracking when you last made them, planning what to make next, and keeping an eye on calories and macros.
