@@ -63,5 +63,6 @@ test('calories, Health Connect types and showing up', () => {
   assert.equal(kindFromHealthType(37), 'hike');
   assert.equal(kindFromHealthType(56), 'run');
   assert.equal(kindFromHealthType(70), null); // lifting is logged in Rep Log itself
-  assert.equal(activeDays([], [], [hike(5, 100, 2)]).get('2026-12-03'), 'workout');
+  // Activities aren't workouts: they don't count towards the weekly plan or streak.
+  assert.equal(activeDays([], []).get('2026-12-03'), undefined);
 });

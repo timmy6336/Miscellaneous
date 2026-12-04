@@ -19,7 +19,7 @@ import { formatVolume, formatWeight, unitLabel } from '../units';
 
 export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
   const { t, workouts, today, profile, stretchLogs, deleteStretchLog, settings, activities } = useStore();
-  const cons = useMemo(() => consistency(activeDays(workouts, stretchLogs, activities), effectivePlanDays(settings, today).length, today), [workouts, stretchLogs, activities, settings, today]);
+  const cons = useMemo(() => consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today), [workouts, stretchLogs, settings, today]);
   const [month, setMonth] = useState(today);
   const [day, setDay] = useState<string | null>(null);
   const finished = useMemo(() => workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt - a.startedAt), [workouts]);

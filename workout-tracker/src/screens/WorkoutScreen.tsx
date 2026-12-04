@@ -448,7 +448,7 @@ function FinishSheet({ visible, workout: w, onClose, onSaved, cooldownDefault }:
   const sets = kept.reduce((a, e) => a + e.sets.length, 0);
   const skipped = w.exercises.length - kept.length;
   // Streak including this session.
-  const cons = consistency(activeDays([...workouts.filter((x) => x.id !== w.id), draft], store.stretchLogs, store.activities), effectivePlanDays(store.settings, today).length, today);
+  const cons = consistency(activeDays([...workouts.filter((x) => x.id !== w.id), draft], store.stretchLogs), effectivePlanDays(store.settings, today).length, today);
 
   const finish = () => {
     if (!kept.length) {

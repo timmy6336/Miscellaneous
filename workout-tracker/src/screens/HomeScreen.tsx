@@ -51,7 +51,7 @@ export function HomeScreen({
   const now = Date.now();
   const [minutes, setMinutes] = useState(settings.sessionMinutes);
   const [seed, setSeed] = useState(1);
-  const active_ = useMemo(() => activeDays(workouts, stretchLogs, activities), [workouts, stretchLogs, activities]);
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
   const plan = useMemo(() => weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince), [settings, active_, today]);
   const cons = useMemo(() => consistency(active_, plan.target, today), [active_, plan.target, today]);
   const coach = settings.coach;
@@ -149,7 +149,7 @@ export function HomeScreen({
         </View>
       )}
 
-      <WeekCard t={t} coach={coach} volume={weekVol} units={u} plan={plan} cons={cons} stage={stage} today={today} names={new Map(finished.filter((w) => w.date >= weekStart).map((w) => [w.date, w.name]))} kcal={weekKcal} onPlan={onProfile} />
+      <WeekCard t={t} coach={coach} extras={new Map(activities.filter((a) => a.date >= weekStart).map((a) => [a.date, ACTIVITY_KINDS[a.kind].emoji]))} volume={weekVol} units={u} plan={plan} cons={cons} stage={stage} today={today} names={new Map(finished.filter((w) => w.date >= weekStart).map((w) => [w.date, w.name]))} kcal={weekKcal} onPlan={onProfile} />
 
       {(() => {
         const last = workouts.filter((w) => w.endedAt && w.date === today).sort((a, b) => b.startedAt - a.startedAt)[0];
@@ -422,7 +422,7 @@ function TodayCard({
   );
 }
 
-function WeekCard({ t, coach, volume, units, plan, cons, stage, today, names, kcal, onPlan }: { t: Theme; coach: boolean; volume: number; units: Profile['units']; plan: WeekPlan; cons: ReturnType<typeof consistency>; stage: StarterStage | null; today: string; names: Map<string, string>; kcal: number; onPlan: () => void }) {
+function WeekCard({ t, coach, extras, volume, units, plan, cons, stage, today, names, kcal, onPlan }: { t: Theme; coach: boolean; extras: Map<string, string>; volume: number; units: Profile['units']; plan: WeekPlan; cons: ReturnType<typeof consistency>; stage: StarterStage | null; today: string; names: Map<string, string>; kcal: number; onPlan: () => void }) {
   const moved = plan.days.filter((d) => d.status === 'moved');
   const missed = plan.days.filter((d) => d.status === 'missed');
   const note =
@@ -449,8 +449,10 @@ function WeekCard({ t, coach, volume, units, plan, cons, stage, today, names, kc
               <View style={[styles.weekDot, { backgroundColor: bg }, (d.status === 'moved' || isToday) && { borderWidth: 2, borderColor: t.accent, borderStyle: d.status === 'moved' ? 'dashed' : 'solid' }]}>
                 {d.status === 'done' && <Ionicons name="checkmark" size={16} color="#fff" />}
                 {d.status === 'stretch' && <Text style={{ fontSize: 12 }}>🧘</Text>}
-                {(d.status === 'planned' || d.status === 'moved') && <Ionicons name="barbell-outline" size={14} color={t.accent} />}
-                {d.status === 'missed' && <View style={{ width: 8, height: 2, backgroundColor: t.faint, borderRadius: 1 }} />}
+                {(d.status === 'planned' || d.status === 'moved') && !extras.has(d.date) && <Ionicons name="barbell-outline" size={14} color={t.accent} />}
+                {d.status === 'missed' && !extras.has(d.date) && <View style={{ width: 8, height: 2, backgroundColor: t.faint, borderRadius: 1 }} />}
+                {/* Hikes, runs… shown for reference; they don't tick off a workout day. */}
+                {d.status !== 'done' && extras.has(d.date) && <Text style={{ fontSize: 13 }}>{extras.get(d.date)}</Text>}
               </View>
             </View>
           );

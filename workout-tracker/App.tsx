@@ -98,7 +98,7 @@ function Main() {
 
   // Keep reminders in step with the plan and what you've done.
   const { settings, stretchLogs, today, routines, profile } = store;
-  const active_ = useMemo(() => activeDays(workouts, stretchLogs, store.activities), [workouts, stretchLogs, store.activities]);
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
   const reminderKey = JSON.stringify([settings.reminders, settings.reminderTime, settings.stretchReminder, settings.stretchTime, settings.planDays, settings.starter, settings.sessionMinutes, settings.locationId, profile.goal, today, t.scheme, routines.map((r) => r.id + r.updatedAt), [...active_.keys()].filter((d) => d >= today.slice(0, 8))]);
   useEffect(() => {
     if (!settings.onboarded) return;

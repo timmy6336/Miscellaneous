@@ -81,11 +81,10 @@ export function fitRoutine(r: Routine, minutes: number, goal: Goal, byId: Map<st
 export type ActiveKind = 'workout' | 'stretch';
 
 /** Every day you did something: a workout, or at least a short stretch. */
-export function activeDays(workouts: Workout[], stretchLogs: { date: string; completed: number }[], activities: { date: string; kind: string }[] = []): Map<string, ActiveKind> {
+export function activeDays(workouts: Workout[], stretchLogs: { date: string; completed: number }[]): Map<string, ActiveKind> {
   const m = new Map<string, ActiveKind>();
   for (const l of stretchLogs) if (l.completed > 0) m.set(l.date, 'stretch');
-  // A hike, run or class is a training day too.
-  for (const a of activities) m.set(a.date, a.kind === 'yoga' ? (m.get(a.date) ?? 'stretch') : 'workout');
+  // Hikes, runs… don't count here: they're tracked for calories and recovery, not the workout plan.
   for (const w of workouts) if (w.endedAt) m.set(w.date, 'workout');
   return m;
 }
