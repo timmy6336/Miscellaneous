@@ -107,3 +107,58 @@ test('your recipes with all the ingredients', () => {
   assert.deepEqual(recipesWithAll(rs, ['chicken', 'soy sauce']).map((r) => r.name), ['A']);
   assert.deepEqual(recipesWithAll(rs, ['chickens']).map((r) => r.name), ['A', 'B']);
 });
+
+// Shaped like a real complexSearch result (addRecipeInformation + fillIngredients).
+const spoon = {
+  id: 663392, title: 'Three-Cup Chicken', image: 'https://img.spoonacular.com/recipes/663392-312x231.jpg', servings: 6, readyInMinutes: 45, preparationMinutes: null, cookingMinutes: null,
+  sourceUrl: 'https://www.foodista.com/recipe/436T6V4Y/3-cups-chicken', creditsText: 'Foodista.com', license: 'CC BY 3.0', dishTypes: ['lunch', 'main course', 'main dish', 'dinner'], cuisines: [],
+  extendedIngredients: [
+    { original: '2-3 leaves of basil, julienned', amount: 2, unit: 'leaves', name: 'basil' },
+    { original: '1 cup soy sauce', amount: 1, unit: 'cup', name: 'soy sauce' },
+    { original: '1/3 cup honey ()', amount: 0.33, unit: 'cup', name: 'honey' },
+    { original: '2 lbs chicken thighs', amount: 2, unit: 'lbs', name: 'chicken thighs' },
+  ],
+  analyzedInstructions: [{ name: '', steps: [{ number: 1, step: 'Marinate the chicken.' }, { number: 2, step: 'Heat the oil in a wok.' }] }, { name: 'Sauce', steps: [{ number: 1, step: 'Add the sauce and simmer.' }] }],
+};
+
+test('Spoonacular recipes become recipes', async () => {
+  const { spoonToRecipe, matchedTerms } = await import('../src/recipeImport');
+  const r = spoonToRecipe(spoon);
+  assert.equal(r.title, 'Three-Cup Chicken');
+  assert.equal(r.parsed.servings, 6);
+  assert.equal(r.parsed.cookMinutes, 45);
+  assert.equal(r.image, 'https://img.spoonacular.com/recipes/663392-636x393.jpg');
+  assert.equal(r.parsed.ingredients.length, 4);
+  assert.equal(r.parsed.ingredients[1].unit, 'cup');
+  assert.equal(r.parsed.ingredients[2].name, 'honey');
+  assert.deepEqual(r.parsed.steps.map((s) => s.text), ['Marinate the chicken.', 'Heat the oil in a wok.', 'Add the sauce and simmer.']);
+  assert.deepEqual(r.categories, ['Lunch', 'Dinner']);
+  assert.match(r.parsed.notes, /Foodista\.com: https:\/\/www\.foodista\.com/);
+  assert.deepEqual(matchedTerms(r, ['chicken', 'soy sauce', 'tofu']), ['chicken', 'soy sauce']);
+});
+
+test('Spoonacular search and errors', async () => {
+  const { searchSpoonacular } = await import('../src/recipeImport');
+  let sent: { url: string; key: string | null } | null = null;
+  const ok = (async (url: string, init?: RequestInit) => {
+    sent = { url, key: (init?.headers as Record<string, string>)?.['x-api-key'] ?? null };
+    return { ok: true, status: 200, headers: new Headers({ 'X-API-Quota-Left': '47.5' }), json: async () => ({ results: [spoon] }) } as unknown as Response;
+  }) as typeof fetch;
+  const res = await searchSpoonacular({ ingredients: ['chicken', 'soy sauce'] }, ' my-key ', ok);
+  assert.equal(res.quotaLeft, 47.5);
+  assert.equal(res.hits[0].found.title, 'Three-Cup Chicken');
+  assert.deepEqual(res.hits[0].matched, ['chicken', 'soy sauce']);
+  assert.match(sent!.url, /includeIngredients=chicken%2Csoy\+sauce/);
+  assert.equal(sent!.key, 'my-key');
+  const status = (n: number) => (async () => ({ ok: false, status: n, headers: new Headers(), json: async () => ({}) }) as unknown as Response) as typeof fetch;
+  await assert.rejects(searchSpoonacular({ name: 'x' }, 'k', status(402)), /used today/);
+  await assert.rejects(searchSpoonacular({ name: 'x' }, 'k', status(401)), /didn’t accept/);
+});
+
+test('the API key never goes into backups', async () => {
+  const { makeBackup, readBackup, DEFAULT_SETTINGS } = await import('../src/storage');
+  const data = { recipes: [], categories: [], settings: { ...DEFAULT_SETTINGS, spoonacularKey: 'secret-123' }, log: [], shopping: [], profile: null, weights: [], foods: [], workouts: [] };
+  const text = makeBackup(data);
+  assert.ok(!text.includes('secret-123'));
+  assert.equal(readBackup(text).settings.spoonacularKey, '');
+});

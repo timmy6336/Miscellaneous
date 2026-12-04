@@ -2,10 +2,11 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Field, IconButton, Sheet } from '../components/ui';
 import { Segmented } from '../components/visual';
 import { CREDIT_OPTIONS } from '../link';
+import { checkSpoonacularKey } from '../recipeImport';
 import { GOAL_PRESETS, goalsFromSplit } from '../log';
 import { useStore } from '../store';
 import { AppData, makeBackup, mergeBackup, readBackup } from '../storage';
@@ -16,6 +17,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
   const store = useStore();
   const { t, settings, updateSettings, recipes, log } = store;
   const tracking = settings.tracking !== false;
+  const [spoonKey, setSpoonKey] = useState(settings.spoonacularKey ?? '');
+  const [showKey, setShowKey] = useState(false);
   const [goals, setGoals] = useState(() => toText(settings.goals));
   const [importing, setImporting] = useState(false);
   const [backupText, setBackupText] = useState('');
@@ -28,7 +31,8 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
     try {
       const backup = readBackup(backupText);
       const current = snapshot(store);
-      store.replaceAll(replace ? { ...backup, recipes: backup.recipes } : mergeBackup(current, backup));
+      // Restoring never replaces the API key saved on this phone.
+      store.replaceAll(replace ? { ...backup, recipes: backup.recipes, settings: { ...backup.settings, spoonacularKey: settings.spoonacularKey } } : mergeBackup(current, backup));
       setImporting(false);
       setBackupText('');
       setGoals(toText((replace ? backup : current).settings.goals));
@@ -163,6 +167,40 @@ export function SettingsScreen({ onBack, onManageCategories, onProfile }: { onBa
         </Card>
           </>
         )}
+
+        <Card t={t} title="Recipe search" icon="globe-outline">
+          <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginBottom: 8 }}>
+            Optional: a free Spoonacular API key adds thousands more recipes to Find recipes (about 30 searches a day on the free plan), and can read recipe pages that block apps or don’t share their data. It stays on this phone and isn’t included in backups.
+          </Text>
+          <Field t={t} label="Spoonacular API key" value={spoonKey} onChangeText={setSpoonKey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!showKey} placeholder="Paste your key" />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button t={t} kind="secondary" icon={showKey ? 'eye-off-outline' : 'eye-outline'} label={showKey ? 'Hide' : 'Show'} onPress={() => setShowKey(!showKey)} style={{ flex: 1 }} />
+            <Button
+              t={t}
+              icon="checkmark"
+              label={spoonKey.trim() === settings.spoonacularKey ? 'Test' : 'Save & test'}
+              disabled={!spoonKey.trim()}
+              style={{ flex: 1 }}
+              onPress={async () => {
+                updateSettings({ spoonacularKey: spoonKey.trim() });
+                try {
+                  const left = await checkSpoonacularKey(spoonKey.trim());
+                  Alert.alert('Key works', left != null ? `About ${Math.floor(left / 1.5)} searches left today.` : 'Find recipes will use Spoonacular.');
+                } catch (e) {
+                  Alert.alert('Key didn’t work', (e as Error).message);
+                }
+              }}
+            />
+          </View>
+          {!!settings.spoonacularKey && (
+            <Pressable onPress={() => (updateSettings({ spoonacularKey: '' }), setSpoonKey(''))} style={{ marginTop: 8 }}>
+              <Text style={{ color: t.error, fontSize: 13 }}>Remove key</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={() => Linking.openURL('https://spoonacular.com/food-api/console#Profile')} style={{ marginTop: 6 }}>
+            <Text style={{ color: t.accent, fontSize: 13 }}>Get a free key at spoonacular.com</Text>
+          </Pressable>
+        </Card>
 
         <Card t={t} title="Categories" icon="pricetags-outline">
           <Button t={t} kind="secondary" icon="options-outline" label={`Edit categories (${store.categories.length})`} onPress={onManageCategories} />

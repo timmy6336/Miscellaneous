@@ -18,7 +18,7 @@ export const KEYS = {
   workouts: 'recipe-book/workouts/v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original', exerciseCredit: 0, tracking: null };
+export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', goals: DEFAULT_GOALS, units: 'original', exerciseCredit: 0, tracking: null, spoonacularKey: '' };
 
 async function load<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -94,7 +94,9 @@ export const BACKUP_KIND = 'recipe-book-backup';
 export function makeBackup(data: AppData, now = new Date()): string {
   // Photos are files on this phone; they aren't included.
   const recipes = data.recipes.map(({ photo, ...r }) => r);
-  return JSON.stringify({ kind: BACKUP_KIND, version: 1, exportedAt: now.toISOString(), ...data, recipes });
+  // Your API key stays on this phone.
+  const settings = { ...data.settings, spoonacularKey: '' };
+  return JSON.stringify({ kind: BACKUP_KIND, version: 1, exportedAt: now.toISOString(), ...data, settings, recipes });
 }
 
 /** Reads a backup. Throws a readable error if it isn't one. */

@@ -300,3 +300,101 @@ export function recipesWithAll<T extends { ingredients: { name: string }[] }>(re
 
 /** A web search for recipes with these ingredients (to find a page to import). */
 export const webSearchUrl = (terms: string[]) => `https://www.google.com/search?q=${encodeURIComponent(`${terms.join(' ')} recipe`)}`;
+
+// ---------------------------------------------------------------------------
+// Spoonacular (optional; needs your own free API key, kept on this phone only)
+
+export const SPOONACULAR = 'https://api.spoonacular.com';
+
+export type SpoonResult = { hits: (MealHit & { found: FoundRecipe })[]; quotaLeft: number | null };
+
+const DISH_TYPES: Record<string, string> = { 'main course': 'Dinner', 'main dish': 'Dinner', 'side dish': 'Side', beverage: 'Drink', drink: 'Drink', 'fingerfood': 'Snack', appetizer: 'Snack', antipasti: 'Snack', bread: 'Baking' };
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const dedupe = (xs: string[]) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), cap(x)])).values()];
+
+/** A Spoonacular recipe (with recipe information) -> ours. */
+export function spoonToRecipe(r: any): FoundRecipe {
+  const lines: string[] = list(r.extendedIngredients).map((i: any) =>
+    // "1/3 cup honey ()" -> "1/3 cup honey"
+    plain(i?.original ?? [i?.amount, i?.unit, i?.name].filter(Boolean).join(' '))
+      .replace(/\(\s*\)/g, '')
+      .replace(/\s+,/g, ',')
+      .trim(),
+  );
+  const stepTexts: string[] = list(r.analyzedInstructions).flatMap((sec: any) => list(sec?.steps).map((s: any) => plain(s?.step ?? '')));
+  const prep = typeof r.preparationMinutes === 'number' && r.preparationMinutes > 0 ? r.preparationMinutes : null;
+  const cookRaw = typeof r.cookingMinutes === 'number' && r.cookingMinutes > 0 ? r.cookingMinutes : null;
+  const cook = cookRaw ?? (prep == null && r.readyInMinutes > 0 ? r.readyInMinutes : null);
+  const image = typeof r.image === 'string' ? r.image.replace(/-\d+x\d+\.(jpe?g|png)$/i, '-636x393.$1') : null;
+  const source = typeof r.sourceUrl === 'string' && r.sourceUrl ? r.sourceUrl : null;
+  const credit = plain(r.creditsText ?? r.sourceName ?? '');
+  return {
+    title: plain(r.title),
+    image,
+    source,
+    video: null,
+    categories: dedupe([...list(r.dishTypes).map((d) => DISH_TYPES[String(d).toLowerCase()] ?? String(d)), ...list(r.cuisines).map(String)]),
+    parsed: {
+      name: plain(r.title),
+      description: '',
+      yieldNote: '',
+      servings: typeof r.servings === 'number' && r.servings > 0 && r.servings < 100 ? r.servings : null,
+      ingredients: lines.map(ingredient).filter((x): x is Ingredient => !!x),
+      steps: steps(stepTexts.length ? stepTexts : instructionTexts(r.instructions ?? '')),
+      notes: [source ? `From ${credit || hostOf(source)}: ${source}` : credit ? `From ${credit}` : '', r.license ? `License: ${plain(r.license)}` : ''].filter(Boolean).join('\n'),
+      prepMinutes: prep,
+      cookMinutes: cook,
+    },
+  };
+}
+
+/** Which of your terms a recipe's ingredients include. */
+export function matchedTerms(f: FoundRecipe, terms: string[]): string[] {
+  const names = f.parsed.ingredients.map((i) => `${i.name} ${i.note ?? ''}`.toLowerCase());
+  return terms.filter((t) => {
+    const words = t.toLowerCase().replace(/s\b/g, '').split(/\s+/).filter(Boolean);
+    return names.some((n) => words.every((w) => n.includes(w)));
+  });
+}
+
+async function spoonGet(path: string, key: string, fetcher: typeof fetch): Promise<{ json: any; quotaLeft: number | null }> {
+  const res = await fetcher(`${SPOONACULAR}${path}`, { headers: { 'x-api-key': key.trim() } });
+  if (res.status === 401) throw new Error('Spoonacular didn’t accept the API key. Check it in Settings.');
+  if (res.status === 402) throw new Error('You’ve used today’s free Spoonacular searches (they reset at midnight UTC).');
+  if (!res.ok) throw new Error(`Spoonacular answered ${res.status}.`);
+  const left = Number(res.headers?.get?.('X-API-Quota-Left'));
+  return { json: await res.json(), quotaLeft: Number.isFinite(left) ? left : null };
+}
+
+/** Search by ingredients ("chicken, soy sauce") or by name; each result already has the full recipe. */
+export async function searchSpoonacular(q: { ingredients?: string[]; name?: string }, key: string, fetcher: typeof fetch = fetch, number = 20): Promise<SpoonResult> {
+  const params = new URLSearchParams({ addRecipeInformation: 'true', fillIngredients: 'true', instructionsRequired: 'true', number: String(number) });
+  if (q.ingredients?.length) {
+    params.set('includeIngredients', q.ingredients.join(','));
+    params.set('sort', 'max-used-ingredients');
+  }
+  if (q.name) params.set('query', q.name);
+  const { json, quotaLeft } = await spoonGet(`/recipes/complexSearch?${params.toString()}`, key, fetcher);
+  const terms = q.ingredients ?? [];
+  const hits = list(json?.results).map((r: any) => {
+    const found = spoonToRecipe(r);
+    return { id: `spoon:${r.id}`, title: found.title, image: typeof r.image === 'string' ? r.image : null, matched: matchedTerms(found, terms), found };
+  });
+  // Recipes using all of your ingredients first.
+  hits.sort((a, b) => b.matched.length - a.matched.length);
+  return { hits, quotaLeft };
+}
+
+/** Spoonacular's reader for recipe pages that don't publish recipe data themselves. */
+export async function extractWithSpoonacular(url: string, key: string, fetcher: typeof fetch = fetch): Promise<FoundRecipe> {
+  const { json } = await spoonGet(`/recipes/extract?url=${encodeURIComponent(url)}&analyze=true`, key, fetcher);
+  if (!json?.title || !list(json.extendedIngredients).length) throw new Error('No recipe found on that page.');
+  return spoonToRecipe({ ...json, sourceUrl: json.sourceUrl || url });
+}
+
+/** Checks a key and returns the points left today. */
+export async function checkSpoonacularKey(key: string, fetcher: typeof fetch = fetch): Promise<number | null> {
+  const { quotaLeft } = await spoonGet('/recipes/random?number=1', key, fetcher);
+  return quotaLeft;
+}

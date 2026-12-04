@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, IconButton, Sheet } from '../components/ui';
 import { Segmented } from '../components/visual';
-import { FoundRecipe, hostOf, importFromUrl, lookupMeal, MealHit, recipesWithAll, searchByIngredients, searchByName, webSearchUrl } from '../recipeImport';
+import { extractWithSpoonacular, FoundRecipe, hostOf, importFromUrl, lookupMeal, MealHit, recipesWithAll, searchByIngredients, searchByName, searchSpoonacular, webSearchUrl } from '../recipeImport';
 import { applyParsed, emptyRecipe, suggestCategories } from '../recipes';
 import { useStore } from '../store';
 import { shadow, Theme } from '../theme';
@@ -18,6 +18,7 @@ import { newId, Recipe } from '../types';
 import { formatQty, unitLabel } from '../units';
 
 type Mode = 'ingredients' | 'name' | 'link';
+type Hit = MealHit & { found?: FoundRecipe; from: 'spoon' | 'mealdb' };
 
 const terms = (s: string) => s.split(/[,;\n]+| and /i).map((x) => x.trim()).filter(Boolean);
 
@@ -38,11 +39,13 @@ async function savePhoto(url: string | null): Promise<string | null> {
 
 export function FindRecipes({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
   const store = useStore();
-  const { t, recipes, categories } = store;
+  const { t, recipes, categories, settings } = store;
+  const key = settings.spoonacularKey?.trim() ?? '';
+  const [note, setNote] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('ingredients');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [hits, setHits] = useState<MealHit[] | null>(null);
+  const [hits, setHits] = useState<Hit[] | null>(null);
   const [searched, setSearched] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<FoundRecipe | null>(null);
@@ -63,18 +66,39 @@ export function FindRecipes({ onBack, onOpen }: { onBack: () => void; onOpen: (i
     const q = text.trim();
     if (!q) return;
     setError(null);
+    setNote(null);
     setBusy(true);
     setHits(null);
     try {
       if (mode === 'link') {
-        setPreview(await importFromUrl(q));
-      } else if (mode === 'ingredients') {
-        const ts = terms(q);
-        setSearched(ts);
-        setHits(await searchByIngredients(ts));
+        try {
+          setPreview(await importFromUrl(q));
+        } catch (e) {
+          // The page blocked us or doesn't publish its recipe data: Spoonacular can often still read it.
+          if (!key || /should start with https/.test((e as Error).message)) throw e;
+          setPreview(await extractWithSpoonacular(q, key));
+        }
       } else {
-        setSearched([]);
-        setHits(await searchByName(q));
+        const ts = mode === 'ingredients' ? terms(q) : [];
+        setSearched(ts);
+        // Both sources at once; Spoonacular (if you have a key) has far more recipes.
+        const [spoon, meal] = await Promise.allSettled([
+          key ? searchSpoonacular(mode === 'ingredients' ? { ingredients: ts } : { name: q }, key) : Promise.resolve(null),
+          mode === 'ingredients' ? searchByIngredients(ts) : searchByName(q),
+        ]);
+        const list: Hit[] = [];
+        if (spoon.status === 'fulfilled' && spoon.value) {
+          list.push(...spoon.value.hits.map((h) => ({ ...h, from: 'spoon' as const })));
+          if (spoon.value.quotaLeft != null) setNote(`Spoonacular: about ${Math.max(0, Math.floor(spoon.value.quotaLeft / 1.5))} searches left today`);
+        } else if (spoon.status === 'rejected') setNote((spoon.reason as Error).message);
+        if (meal.status === 'fulfilled') {
+          const seen = new Set(list.map((h) => h.title.toLowerCase()));
+          list.push(...meal.value.filter((h) => !seen.has(h.title.toLowerCase())).map((h) => ({ ...h, from: 'mealdb' as const })));
+        }
+        if (spoon.status === 'rejected' && meal.status === 'rejected') throw meal.reason;
+        // Recipes with all your ingredients first, whichever source.
+        list.sort((a, b) => b.matched.length - a.matched.length);
+        setHits(list);
       }
     } catch (e) {
       setError(mode === 'link' ? (e as Error).message : 'Couldn’t reach the recipe database. Check your connection and try again.');
@@ -83,7 +107,8 @@ export function FindRecipes({ onBack, onOpen }: { onBack: () => void; onOpen: (i
     }
   };
 
-  const open = async (h: MealHit) => {
+  const open = async (h: Hit) => {
+    if (h.found) return setPreview(h.found);
     setOpening(h.id);
     try {
       setPreview(await lookupMeal(h.id));
@@ -197,7 +222,8 @@ export function FindRecipes({ onBack, onOpen }: { onBack: () => void; onOpen: (i
             ))}
           </>
         )}
-        {hits && hits.length > 0 && <Text style={{ color: t.faint, fontSize: 12, marginTop: 14 }}>Recipes from TheMealDB, a free community recipe database.</Text>}
+        {!!note && <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 10 }}>{note}</Text>}
+        {hits && hits.length > 0 && <Text style={{ color: t.faint, fontSize: 12, marginTop: 14 }}>Recipes from {key ? 'Spoonacular and ' : ''}TheMealDB{key ? '' : ', a free community recipe database. Add a Spoonacular key in Settings for many more'}.</Text>}
       </ScrollView>
 
       <Sheet t={t} visible={!!preview} onClose={() => setPreview(null)} title={preview?.title} footer={preview ? <Button t={t} icon="add-circle" label="Save to my recipes" onPress={() => save(preview)} style={{ marginTop: 10 }} /> : null}>
@@ -207,15 +233,18 @@ export function FindRecipes({ onBack, onOpen }: { onBack: () => void; onOpen: (i
   );
 }
 
-function Hit({ t, h, missing, busy, onPress }: { t: Theme; h: MealHit; missing: string[]; busy: boolean; onPress: () => void }) {
+function Hit({ t, h, missing, busy, onPress }: { t: Theme; h: Hit; missing: string[]; busy: boolean; onPress: () => void }) {
+  const thumb = h.image ? (h.from === 'mealdb' ? h.image + '/preview' : h.image) : null;
   return (
     <Pressable onPress={onPress} style={[styles.hit, { backgroundColor: t.card }, shadow(t)]} accessibilityRole="button" accessibilityLabel={h.title}>
-      {h.image ? <Image source={{ uri: h.image + '/preview' }} style={styles.thumb} /> : <View style={[styles.thumb, { backgroundColor: t.inputBg }]} />}
+      {thumb ? <Image source={{ uri: thumb }} style={styles.thumb} /> : <View style={[styles.thumb, { backgroundColor: t.inputBg }]} />}
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={2}>
           {h.title}
         </Text>
-        {missing.length > 0 && <Text style={{ color: t.muted, fontSize: 12.5 }}>No {missing.join(' or ')}</Text>}
+        <Text style={{ color: t.muted, fontSize: 12.5 }}>
+          {[missing.length ? `No ${missing.join(' or ')}` : null, h.found ? `${h.found.parsed.ingredients.length} ingredients${h.found.parsed.cookMinutes ? ` · ${h.found.parsed.cookMinutes} min` : ''}` : null].filter(Boolean).join(' · ')}
+        </Text>
       </View>
       {busy ? <ActivityIndicator color={t.accent} /> : <Ionicons name="chevron-forward" size={18} color={t.faint} />}
     </Pressable>

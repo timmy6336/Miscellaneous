@@ -134,6 +134,8 @@ export type Settings = {
    * Off = a plain recipe book. Null = not asked yet (everything shows).
    */
   tracking: boolean | null;
+  /** Your own Spoonacular API key (optional; stays on this phone, never in backups). */
+  spoonacularKey: string;
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
