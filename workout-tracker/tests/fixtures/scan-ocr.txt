@@ -1,0 +1,57 @@
+Body Composition Analysis
+ID:testuser
+Height:5'10"
+Age:40
+| Body Composition Analysis
+Gender:Female 03/14/2026 08:05
+| Nutrition Evaluation
+Mass Mass Range Body Water || Normal Lack
+Body Water) jQg | 4, | | ff cccsss
+L) y 36 36 30.1~40.2 Protein | Normal Lack
+Protein 101.2 Body Fat | Normal Lack Over
+Ib) 25.1 20~26.6 Mass
+Bone Mass 106 Bone Mass__ || Normal Lack
+Ib) 5.9 5.1~8
+Body Fat 152.6 | Additional Data
+Mass 46.6 30.8~49.2
+(Ib) Subcutaneous
+Fat 24% 18~28.7
+Percentage
+BMR
+Basal 1402kcal (1300.2~1510.4
+Metabolic Rate
+| Muscle Fat Analysis LBM
+Fat-free Bod 106Ib 98~119.5
+pUinder | Normal | ____Over__—___Nomal Range al
+T T T T T T T T T T T
+Weight 55 85 115 145 175 205%
+120.4~160.1 Skeletal
+(Ib) ne 152.6 Muscle 61.3Ib 55.2~67
+Body Fat M 5
+ass y 40 80 466. 280 400 520% 30.8~49.2 Metabolic Age 37
+Skeletal Mu 5 .
+scle 70 90 110 9 3 150 170% | 54 9.87 | Fat Analysis
+BMI 10 = o185 (i Hti 55
+18.5~25 :
+kg/m2 ne 21.9 Upper Slightly Severely
+PECE2 TA 730.5 ~ Lower Slightly — Severely
+Under 10 Oca
+Visceral Fat _s 5 Upper and Slightly Severely
+| Body Strength
+Soft Lean Mass Body FatMass = Upper '
+|MuscleBalance  __ % | Segmental Fat % extremity "Normal [insufficient [“] Developed
+5.4lb 5.0lb 2.4Ib 2.5Ib Muscle |\|Normal |_| Insufficient | | Developed
+95.7% 97.5% 118.3% 122.2% .
+Sufficient L R Sufficient Sufficient L R Sufficient | Fitness score
+45.1lb 21.6lb
+96.3% 157.9% 9 0 8
+Sufficient / Sufficient / Fitness score: -Q/100
+17.9lb 18.1lb 6.8lb 7Ilb C
+on 2 eo cn 1 | Weight Control
+Normal weight 145.4lb
+From Fit Profile
+| Additional Data
+Muscle Mass Percentage 66% 60.6~75.2
+Skeletal Muscle (%) 40.2% 33.5~42.2
+Body Water Percentage 52.1% 45~60
+Waist-Hip Ratio 0.84 <=0.85

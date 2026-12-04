@@ -21,7 +21,7 @@ const num = (s: string) => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
+export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => void; onScans: () => void }) {
   const store = useStore();
   const { t, profile, settings, updateSettings, today } = store;
   const imperial = profile.units === 'imperial';
@@ -216,6 +216,18 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
         </Pressable>
       </Card>
 
+      <Card t={t} title="Body scans" icon="body-outline">
+        <Pressable onPress={onScans} style={[styles.row, { gap: 10 }]} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>
+              {store.scans.length ? `${store.scans.length} scan${store.scans.length === 1 ? '' : 's'} · latest ${[...store.scans].sort((a, b) => b.date.localeCompare(a.date))[0].date}` : 'Add a smart scale or body scan report'}
+            </Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>Body fat, muscle, measured BMR and left/right balance; tracks progress between scans</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={t.faint} />
+        </Pressable>
+      </Card>
+
       <Card t={t} title="About you" icon="person-outline">
         <Field t={t} label="Name (optional)" value={f.name} onChangeText={(name) => commit({ ...f, name })} />
         <Segmented<Profile['units']> t={t} value={profile.units} onChange={switchUnits} options={[{ value: 'imperial', label: 'lb · ft/in' }, { value: 'metric', label: 'kg · cm' }]} />
@@ -254,7 +266,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
         <Field t={t} label="Health notes (injuries, things to avoid)" value={f.notes} onChangeText={(notes) => commit({ ...f, notes })} multiline placeholder="e.g. Left shoulder: no overhead pressing" style={{ minHeight: 60 }} />
         {(rmr || bmi) && (
           <View style={[styles.calc, { backgroundColor: t.inputBg }]}>
-            {rmr && <Line t={t} k={`Resting burn (${profile.bodyFatPct ? 'Katch-McArdle' : 'Mifflin-St Jeor'})`} v={`${Math.round(rmr)} kcal/day`} />}
+            {rmr && <Line t={t} k={`Resting burn (${profile.measuredBmr ? 'from your body scan' : profile.bodyFatPct ? 'Katch-McArdle' : 'Mifflin-St Jeor'})`} v={`${Math.round(rmr)} kcal/day`} />}
             {rmr && <Line t={t} k={`Daily burn at ${profile.daysPerWeek} workouts/week`} v={`~${Math.round((rmr * activity) / 10) * 10} kcal`} />}
             {bmi && <Line t={t} k="BMI" v={bmi.toFixed(1)} />}
             <Text style={{ color: t.faint, fontSize: 11.5, marginTop: 6 }}>Workout calories use these plus how dense the session was, or your heart rate if you enter it when finishing.</Text>
@@ -356,7 +368,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             icon="share-outline"
             label="Export"
             style={{ flex: 1 }}
-            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings, stretches: store.stretches, stretchLogs: store.stretchLogs, activities: store.activities }) })}
+            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings, stretches: store.stretches, stretchLogs: store.stretchLogs, activities: store.activities, scans: store.scans }) })}
           />
           <Button t={t} kind="secondary" icon="download-outline" label="Restore" style={{ flex: 1 }} onPress={() => setRestoring(true)} />
         </View>

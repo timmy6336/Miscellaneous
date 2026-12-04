@@ -4,8 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { parseProfileLink } from './src/link';
-import { readActivities, readHealth } from './src/health';
+import { readActivities, readBodyComposition, readHealth } from './src/health';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BodyScans } from './src/screens/BodyScans';
 import { BuildScreen } from './src/screens/BuildScreen';
 import { EquipmentScreen } from './src/screens/EquipmentScreen';
 import { ExerciseDetail } from './src/screens/ExerciseDetail';
@@ -40,6 +41,7 @@ type Route =
   | { name: 'past'; id: string }
   | { name: 'build' }
   | { name: 'equipment' }
+  | { name: 'scans' }
   | { name: 'stretchBuild'; params: BuildParams }
   | { name: 'stretchPlay'; session: StretchSession };
 
@@ -173,6 +175,11 @@ function Main() {
     });
     // Hikes from AllTrails, runs from Strava… recorded in the last month.
     readActivities(30).then((list) => list?.length && storeRef.current.saveActivities(list));
+    // Smart scales that save body fat to Health Connect: one scan per day (yours typed/read in win).
+    readBodyComposition(90).then((list) => {
+      const s = storeRef.current;
+      for (const scan of list) if (!s.scans.some((x) => x.date === scan.date && x.source !== 'health')) s.saveScan(scan);
+    });
   }, [settings.health, today]);
 
   // Tapping a reminder: stretch reminders start the stretch; workout ones open Train.
@@ -251,6 +258,8 @@ function Main() {
     screen = <ExerciseDetail key={top.id} exercise={byId.get(top.id)!} onBack={pop} />;
   } else if (top?.name === 'build') {
     screen = <BuildScreen onBack={pop} onStart={(r, warmup) => start(r, { warmup })} onEquipment={() => push({ name: 'equipment' })} onOpenExercise={openExercise} />;
+  } else if (top?.name === 'scans') {
+    screen = <BodyScans onBack={pop} />;
   } else if (top?.name === 'equipment') {
     screen = <EquipmentScreen onBack={pop} />;
   } else if (top?.name === 'routine') {
@@ -295,7 +304,7 @@ function Main() {
   } else if (tab === 'library') {
     screen = <LibraryScreen onOpen={openExercise} />;
   } else if (tab === 'profile') {
-    screen = <ProfileScreen onEquipment={() => push({ name: 'equipment' })} />;
+    screen = <ProfileScreen onEquipment={() => push({ name: 'equipment' })} onScans={() => push({ name: 'scans' })} />;
   } else {
     screen = <HomeScreen onStart={start} onQuickStretch={quickStretch} onResume={() => push({ name: 'workout' })} onRoutines={() => setTab('routines')} onProfile={() => setTab('profile')} onBuild={() => push({ name: 'build' })} onEquipment={() => push({ name: 'equipment' })} onStretch={(params) => push({ name: 'stretchBuild', params })} />;
   }

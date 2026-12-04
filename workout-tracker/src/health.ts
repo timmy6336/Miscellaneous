@@ -5,6 +5,7 @@
 import { Platform } from 'react-native';
 import type * as HCModule from 'react-native-health-connect';
 import { Activity, appName, dateOf, kindFromHealthType } from './activities';
+import { BodyScan } from './bodyScan';
 import { Workout } from './types';
 
 type HC = typeof HCModule;
@@ -21,6 +22,10 @@ const PERMISSIONS = [
   { accessType: 'read', recordType: 'Distance' },
   { accessType: 'read', recordType: 'ElevationGained' },
   { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
+  // Body composition from smart scales.
+  { accessType: 'read', recordType: 'BodyFat' },
+  { accessType: 'read', recordType: 'LeanBodyMass' },
+  { accessType: 'read', recordType: 'BasalMetabolicRate' },
   { accessType: 'write', recordType: 'ExerciseSession' },
   { accessType: 'write', recordType: 'ActiveCaloriesBurned' },
 ] as const;
@@ -195,5 +200,45 @@ export async function readActivities(days = 30, now = new Date()): Promise<Activ
     return out;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Body composition a smart scale's app saved to Health Connect (last `days`),
+ * one scan per day: body fat, lean mass, BMR and that day's weight.
+ */
+export async function readBodyComposition(days = 90, now = new Date()): Promise<BodyScan[]> {
+  if (!(await granted('BodyFat'))) return [];
+  try {
+    const win = range(new Date(now.getTime() - days * 864e5), now);
+    const [fat, lean, bmr, weight] = await Promise.all([
+      hc!.readRecords('BodyFat', win).then((r) => r.records, () => []),
+      granted('LeanBodyMass').then((ok) => (ok ? hc!.readRecords('LeanBodyMass', win).then((r) => r.records, () => []) : [])),
+      granted('BasalMetabolicRate').then((ok) => (ok ? hc!.readRecords('BasalMetabolicRate', win).then((r) => r.records, () => []) : [])),
+      granted('Weight').then((ok) => (ok ? hc!.readRecords('Weight', win).then((r) => r.records, () => []) : [])),
+    ]);
+    const byDay = new Map<string, BodyScan>();
+    const day = (time: string) => dateOf(new Date(time).getTime());
+    for (const f of fat) {
+      const d = day(f.time);
+      byDay.set(d, { id: `hc-scan-${d}`, date: d, weightKg: null, bodyFatPct: Math.round(f.percentage * 10) / 10, fatMassKg: null, skeletalMuscleKg: null, leanMassKg: null, bmr: null, visceralFat: null, waterPct: null, metabolicAge: null, waistHip: null, lean: null, source: 'health', from: appName(f.metadata?.dataOrigin) });
+    }
+    // Only days with a body fat reading count as a scan; fill in the rest from the same day.
+    for (const l of lean) {
+      const s = byDay.get(day(l.time));
+      if (s) s.leanMassKg = Math.round(l.mass.inKilograms * 10) / 10;
+    }
+    for (const b of bmr) {
+      const s = byDay.get(day(b.time));
+      if (s) s.bmr = Math.round(b.basalMetabolicRate.inKilocaloriesPerDay);
+    }
+    for (const w of weight) {
+      const s = byDay.get(day(w.time));
+      if (s) s.weightKg = Math.round(w.weight.inKilograms * 10) / 10;
+    }
+    for (const s of byDay.values()) if (s.weightKg && s.bodyFatPct) s.fatMassKg = Math.round(s.weightKg * s.bodyFatPct) / 100;
+    return [...byDay.values()];
+  } catch {
+    return [];
   }
 }

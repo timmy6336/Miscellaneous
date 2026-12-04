@@ -380,6 +380,7 @@ export const recoveryList = (r: Record<Muscle, number>) => MAIN_MUSCLES.map((m) 
 
 /** Resting energy per day: Katch-McArdle with body fat, else Mifflin-St Jeor. */
 export function restingKcal(p: Profile, today: string): number | null {
+  if (p.measuredBmr) return p.measuredBmr;
   if (!p.weightKg) return null;
   if (p.bodyFatPct) return 370 + 21.6 * p.weightKg * (1 - p.bodyFatPct / 100);
   if (!p.heightCm || !p.birthYear) return null;

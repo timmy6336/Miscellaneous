@@ -4,6 +4,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AppState, useColorScheme } from 'react-native';
 import { dateKey } from './dates';
 import { Activity } from './activities';
+import { BodyScan } from './bodyScan';
 import { Location } from './equipment';
 import { StretchLog, StretchRoutine } from './stretching';
 import { BUNDLED } from './exercises';
@@ -37,6 +38,9 @@ type Store = AppData & {
   /** Adds or updates activities (matched by id, or by Health Connect id). Returns how many were new. */
   saveActivities: (list: Activity[]) => number;
   deleteActivity: (id: string) => void;
+  /** Saves a body scan; the newest one updates your weight and body fat. */
+  saveScan: (s: BodyScan) => void;
+  deleteScan: (id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -117,6 +121,17 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
         return added;
       },
       deleteActivity: (id: string) => set('activities', cur().activities.filter((x) => x.id !== id)),
+      saveScan: (sc: BodyScan) => {
+        const list = [...cur().scans.filter((x) => x.id !== sc.id), sc].sort((a, b) => a.date.localeCompare(b.date));
+        set('scans', list);
+        // The newest scan keeps your profile current (weight, body fat for calorie maths).
+        if (list[list.length - 1].id === sc.id) {
+          const p = cur().profile;
+          set('profile', { ...p, ...(sc.weightKg ? { weightKg: sc.weightKg } : {}), ...(sc.bodyFatPct ? { bodyFatPct: sc.bodyFatPct } : {}), ...(sc.bmr ? { measuredBmr: sc.bmr } : {}) });
+          if (sc.weightKg) set('body', [...cur().body.filter((b) => b.date !== sc.date), { date: sc.date, weightKg: sc.weightKg }].sort((a, b) => a.date.localeCompare(b.date)));
+        }
+      },
+      deleteScan: (id: string) => set('scans', cur().scans.filter((x) => x.id !== id)),
       replaceAll: (d: AppData) => (Object.keys(d) as (keyof AppData)[]).forEach((k) => set(k, d[k] as never)),
     };
   }, [set]);

@@ -144,6 +144,8 @@ export type Profile = {
   /** Workouts per week you're aiming for. */
   daysPerWeek: number;
   units: 'imperial' | 'metric';
+  /** Resting burn measured by a body scan (kcal/day); used instead of a formula when set. */
+  measuredBmr?: number | null;
   /** Things to keep in mind (injuries etc.). Shown on the home screen; not used in maths. */
   healthNotes: string;
 };
