@@ -7,8 +7,8 @@ import { Bar } from '../components/visual';
 import { addDays, DAY, daysBetween, fromKey, relative } from '../dates';
 import { activeDays, consistency, effectivePlanDays, MINUTE_OPTIONS, StarterStage, starterStage, WeekPlan, weekPlan } from '../habits';
 import { TodaySession, todaySession } from '../todayPlan';
-import { Activity, ACTIVITY_KINDS, activitySummary } from '../activities';
-import { ActivitySheet } from '../components/ActivitySheet';
+import { Activity, ActivityGroup, ACTIVITY_KINDS, activitySummary, groupActivities } from '../activities';
+import { ActivityPartsSheet, ActivitySheet } from '../components/ActivitySheet';
 import { isAvailable } from '../equipment';
 import { BuildParams } from './StretchBuilder';
 import { MUSCLE_LABEL } from '../exercises';
@@ -47,7 +47,8 @@ export function HomeScreen({
   const { t, routines, workouts, byId, library, today, profile, active, location, stretchLogs, settings, updateSettings, activities } = useStore();
   const [logging, setLogging] = useState<{ a: Activity | null } | null>(null);
   // This week's other activities, newest first.
-  const recent = useMemo(() => activities.filter((a) => a.date >= addDays(today, -6)).sort((a, b) => b.startedAt - a.startedAt).slice(0, 3), [activities, today]);
+  const recent = useMemo(() => groupActivities(activities.filter((a) => a.date >= addDays(today, -6))).slice(0, 3), [activities, today]);
+  const [parts, setParts] = useState<ActivityGroup | null>(null);
   const now = Date.now();
   const [minutes, setMinutes] = useState(settings.sessionMinutes);
   const [seed, setSeed] = useState(1);
@@ -204,12 +205,14 @@ export function HomeScreen({
       </Pressable>
       {recent.length > 0 && (
         <View style={{ marginTop: 10, gap: 8 }}>
-          {recent.map((a) => (
-            <Pressable key={a.id} onPress={() => setLogging({ a })} style={[styles.activity, { backgroundColor: t.card }, shadow(t)]} accessibilityRole="button">
+          {recent.map((g) => {
+            const a = g.total;
+            return (
+            <Pressable key={g.key} onPress={() => (g.items.length === 1 ? setLogging({ a }) : setParts(g))} style={[styles.activity, { backgroundColor: t.card }, shadow(t)]} accessibilityRole="button">
               <Text style={{ fontSize: 20 }}>{ACTIVITY_KINDS[a.kind].emoji}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>
-                  {a.name || ACTIVITY_KINDS[a.kind].label} <Text style={{ color: t.muted, fontWeight: '400' }}>· {relative(a.date, today)}</Text>
+                  {g.label} <Text style={{ color: t.muted, fontWeight: '400' }}>· {relative(a.date, today)}</Text>
                 </Text>
                 <Text style={{ color: t.muted, fontSize: 12.5 }} numberOfLines={1}>
                   {activitySummary(a, profile.units)}
@@ -217,7 +220,8 @@ export function HomeScreen({
                 </Text>
               </View>
             </Pressable>
-          ))}
+            );
+          })}
         </View>
       )}
 
@@ -285,6 +289,7 @@ export function HomeScreen({
         </View>
       )}
       <ActivitySheet visible={!!logging} editing={logging?.a ?? null} onClose={() => setLogging(null)} />
+      <ActivityPartsSheet group={parts} onClose={() => setParts(null)} onOpen={(a) => (setParts(null), setLogging({ a }))} />
     </ScrollView>
   );
 }

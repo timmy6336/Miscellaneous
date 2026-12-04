@@ -216,3 +216,44 @@ export function activitySummary(a: Activity, units: Profile['units']): string {
   ];
   return parts.filter(Boolean).join(' · ');
 }
+
+export type ActivityGroup = { key: string; date: string; kind: ActivityKind; items: Activity[]; total: Activity; label: string };
+
+/**
+ * Same-type activities on the same day shown as one ("3 walks · 2.3 mi"):
+ * distances, climbs, calories, steps and moving time added up. The separate
+ * records stay as they are underneath (so syncing never duplicates them).
+ */
+export function groupActivities(list: Activity[]): ActivityGroup[] {
+  const by = new Map<string, Activity[]>();
+  for (const a of list) {
+    const k = `${a.date}|${a.kind}`;
+    by.set(k, [...(by.get(k) ?? []), a]);
+  }
+  const sum = (xs: (number | null)[]) => (xs.some((x) => x != null) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);
+  return [...by.entries()]
+    .map(([key, items]) => {
+      items.sort((a, b) => a.startedAt - b.startedAt);
+      const first = items[0];
+      if (items.length === 1) return { key, date: first.date, kind: first.kind, items, total: first, label: first.name || ACTIVITY_KINDS[first.kind].label };
+      const ms = items.reduce((s, a) => s + (a.endedAt - a.startedAt), 0);
+      const names = [...new Set(items.map((a) => a.name).filter(Boolean))];
+      const apps = [...new Set(items.map((a) => a.app).filter(Boolean))];
+      const hr = items.filter((a) => a.avgHr);
+      const total: Activity = {
+        ...first,
+        id: `group-${key}`,
+        endedAt: first.startedAt + ms,
+        name: names.length === 1 ? names[0] : '',
+        distanceKm: sum(items.map((a) => a.distanceKm)),
+        elevationM: sum(items.map((a) => a.elevationM)),
+        kcal: sum(items.map((a) => a.kcal)),
+        steps: sum(items.map((a) => a.steps)),
+        avgHr: hr.length ? Math.round(hr.reduce((s, a) => s + a.avgHr! * (a.endedAt - a.startedAt), 0) / hr.reduce((s, a) => s + (a.endedAt - a.startedAt), 0)) : null,
+        app: apps.length === 1 ? apps[0] : apps.length ? 'several apps' : null,
+      };
+      const plural = { walk: 'walks', hike: 'hikes', run: 'runs', cycle: 'rides', swim: 'swims', row: 'rows', climb: 'climbs', ski: 'ski sessions', sport: 'sport sessions', hiit: 'classes', yoga: 'yoga sessions', other: 'activities' }[first.kind];
+      return { key, date: first.date, kind: first.kind, items, total, label: names.length === 1 ? `${names[0]} ×${items.length}` : `${items.length} ${plural}` };
+    })
+    .sort((a, b) => b.items[b.items.length - 1].startedAt - a.items[a.items.length - 1].startedAt);
+}

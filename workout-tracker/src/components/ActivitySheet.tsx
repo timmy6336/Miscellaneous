@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Activity, ACTIVITY_KINDS, ActivityKind, activityCalories, activityLoad, parseGpx } from '../activities';
+import { Activity, ActivityGroup, ACTIVITY_KINDS, ActivityKind, activityCalories, activityLoad, activitySummary, parseGpx } from '../activities';
 import { addDays, dateKey, fromKey, shortDate } from '../dates';
 import { MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
@@ -190,4 +190,27 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   effort: { flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   summary: { borderRadius: 12, padding: 12, marginTop: 12 },
+  part: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
 });
+
+/** The separate records behind a combined entry ("3 walks"); tap one to edit or delete it. */
+export function ActivityPartsSheet({ group, onClose, onOpen }: { group: ActivityGroup | null; onClose: () => void; onOpen: (a: Activity) => void }) {
+  const { t, profile } = useStore();
+  return (
+    <Sheet t={t} visible={!!group} onClose={onClose} title={group ? `${group.label} · ${shortDate(group.date, dateKey(new Date()))}` : ''}>
+      {group && (
+        <>
+          <Text style={{ color: t.muted, marginBottom: 8 }}>Total: {activitySummary(group.total, profile.units)}</Text>
+          {group.items.map((a) => (
+            <Pressable key={a.id} onPress={() => onOpen(a)} style={[styles.part, { borderColor: t.border }]} accessibilityRole="button">
+              <Text style={{ color: t.text, fontWeight: '700', width: 64 }}>{new Date(a.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
+              <Text style={{ color: t.muted, flex: 1 }} numberOfLines={1}>
+                {activitySummary(a, profile.units)}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+    </Sheet>
+  );
+}

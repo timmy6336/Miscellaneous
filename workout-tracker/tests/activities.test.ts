@@ -66,3 +66,18 @@ test('calories, Health Connect types and showing up', () => {
   // Activities aren't workouts: they don't count towards the weekly plan or streak.
   assert.equal(activeDays([], []).get('2026-12-03'), undefined);
 });
+
+test('same-type activities on a day are shown as one', async () => {
+  const { groupActivities } = await import('../src/activities');
+  const walk = (id: string, startH: number, min: number, km: number, kcal: number): Activity => ({ ...hike(km, 0, 0), id, kind: 'walk', name: '', date: '2026-12-03', startedAt: Date.parse('2026-12-03T00:00:00') + startH * 3.6e6, endedAt: Date.parse('2026-12-03T00:00:00') + startH * 3.6e6 + min * 60000, elevationM: null, kcal, app: 'Samsung Health' });
+  const g = groupActivities([walk('a', 8, 13, 0.64, 41), walk('b', 12, 16, 1.13, 43), walk('c', 17, 29, 1.93, 84), { ...hike(10, 500, 30), date: '2026-12-03' }]);
+  assert.equal(g.length, 2);
+  const walks = g.find((x) => x.kind === 'walk')!;
+  assert.equal(walks.items.length, 3);
+  assert.equal(walks.label, '3 walks');
+  assert.equal(walks.total.kcal, 168);
+  assert.equal(Math.round(walks.total.distanceKm! * 100) / 100, 3.7);
+  assert.equal((walks.total.endedAt - walks.total.startedAt) / 60000, 58); // moving time, not the 9-hour span
+  assert.equal(walks.total.app, 'Samsung Health');
+  assert.equal(g.find((x) => x.kind === 'hike')!.items.length, 1);
+});
