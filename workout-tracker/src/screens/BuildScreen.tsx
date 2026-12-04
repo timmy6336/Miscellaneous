@@ -17,7 +17,7 @@ import { Exercise, Routine } from '../types';
 
 export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { onBack: () => void; onStart: (r: Routine, warmup: boolean) => void; onEquipment: () => void; onOpenExercise: (id: string) => void }) {
   const store = useStore();
-  const { t, settings, updateSettings, location, profile, library, byId, workouts, routines, today } = store;
+  const { t, settings, updateSettings, location, profile, library, byId, workouts, routines, today, activities } = store;
   const insets = useSafeAreaInsets();
   const [seed, setSeed] = useState(1);
   const [edits, setEdits] = useState<{ base: string; list: Generated['exercises'] } | null>(null);
@@ -28,8 +28,8 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
   const focus = settings.genFocus;
 
   const gen = useMemo(
-    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed, mixUpDays: settings.mixUpDays }, { library, byId, workouts, routines, today, now: Date.now() }),
-    [count, focus, location, profile.goal, profile.experience, seed, settings.mixUpDays, library, byId, workouts, routines, today],
+    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed, mixUpDays: settings.mixUpDays }, { library, byId, workouts, routines, today, now: Date.now(), activities }),
+    [count, focus, location, profile.goal, profile.experience, seed, settings.mixUpDays, library, byId, workouts, routines, today, activities],
   );
   // Manual swaps/removals apply on top of the generated list until the options change.
   const key = `${count}|${focus}|${location?.id}|${seed}`;

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dateKey } from './dates';
 import { defaultPlanDays } from './habits';
+import type { Activity } from './activities';
 import { DEFAULT_LOCATIONS } from './equipment';
 import { StretchLog, StretchRoutine } from './stretching';
 import { BodyEntry, Exercise, Profile, Routine, Settings, Workout } from './types';
@@ -14,6 +15,7 @@ export const KEYS = {
   settings: 'replog/settings/v1',
   stretches: 'replog/stretches/v1',
   stretchLogs: 'replog/stretch-logs/v1',
+  activities: 'replog/activities/v1',
 };
 
 export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true, locations: DEFAULT_LOCATIONS, locationId: 'home', genCount: 5,
@@ -61,6 +63,8 @@ export type AppData = {
   stretches: StretchRoutine[];
   /** Stretch sessions you've done. */
   stretchLogs: StretchLog[];
+  /** Hikes, runs, rides… (logged, imported or synced). */
+  activities: Activity[];
 };
 
 async function load<T>(key: string, fallback: T): Promise<T> {
@@ -75,7 +79,7 @@ async function load<T>(key: string, fallback: T): Promise<T> {
 export const save = (key: string, value: unknown): Promise<void> => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
 
 export async function loadAll(): Promise<AppData> {
-  const [routines, workouts, exercises, profile, body, settings, stretches, stretchLogs] = await Promise.all([
+  const [routines, workouts, exercises, profile, body, settings, stretches, stretchLogs, activities] = await Promise.all([
     load<Routine[]>(KEYS.routines, []),
     load<Workout[]>(KEYS.workouts, []),
     load<Exercise[]>(KEYS.exercises, []),
@@ -84,6 +88,7 @@ export async function loadAll(): Promise<AppData> {
     load<Partial<Settings>>(KEYS.settings, {}),
     load<StretchRoutine[]>(KEYS.stretches, []),
     load<StretchLog[]>(KEYS.stretchLogs, []),
+    load<Activity[]>(KEYS.activities, []),
   ]);
   const s: Settings = { ...DEFAULT_SETTINGS, ...settings };
   // People who were using the app before the first-run questions existed skip them.
@@ -97,7 +102,7 @@ export async function loadAll(): Promise<AppData> {
   // Plan days from the old "workouts per week" number, starting now.
   if (settings.planDays === undefined && profile.daysPerWeek) s.planDays = defaultPlanDays(profile.daysPerWeek);
   if (settings.planSince === undefined && s.onboarded) s.planSince = dateKey(new Date());
-  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: s, stretches, stretchLogs };
+  return { routines, workouts, exercises, profile: { ...DEFAULT_PROFILE, ...profile }, body, settings: s, stretches, stretchLogs, activities };
 }
 
 export const BACKUP_KIND = 'replog-backup';
@@ -121,5 +126,6 @@ export function readBackup(text: string): AppData {
     settings: { ...DEFAULT_SETTINGS, ...o.settings },
     stretches: o.stretches ?? [],
     stretchLogs: o.stretchLogs ?? [],
+    activities: o.activities ?? [],
   };
 }

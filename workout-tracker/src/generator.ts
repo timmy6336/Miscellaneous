@@ -1,6 +1,7 @@
 // Builds a workout for today from what's rested, what's been neglected this
 // week, your goal, and the equipment where you are.
 
+import type { Activity } from './activities';
 import { addDays, daysBetween, fromKey } from './dates';
 import { isAvailable, Location, STAPLES } from './equipment';
 import { MUSCLE_LABEL, normalize } from './exercises';
@@ -98,10 +99,10 @@ const EXP = { beginner: 0, intermediate: 1, advanced: 2 } as Record<Experience, 
  * target, inside the focus), preferring big compound moves first, staples you
  * know, and variety; muscles already hit get less "need" for the next pick.
  */
-export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; byId: Map<string, Exercise>; workouts: Workout[]; routines: Routine[]; today: string; now: number }): Generated {
+export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; byId: Map<string, Exercise>; workouts: Workout[]; routines: Routine[]; today: string; now: number; activities?: Activity[] }): Generated {
   const { count, focus, location, goal, experience } = opts;
   const rand = rng(opts.seed ?? 1);
-  const recovery = muscleRecovery(ctx.workouts.filter((w) => w.endedAt), ctx.byId, ctx.now);
+  const recovery = muscleRecovery(ctx.workouts.filter((w) => w.endedAt), ctx.byId, ctx.now, ctx.activities ?? []);
   const week = weeklySets(ctx.workouts, ctx.byId, ctx.today);
   const focusMuscles = FOCUS.find((f) => f.key === focus)?.muscles ?? null;
   const target = WEEKLY_SETS[goal];

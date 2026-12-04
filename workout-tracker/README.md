@@ -4,6 +4,10 @@ A workout tracker for Android: save routines, run them with suggested weights an
 
 ## Features
 
+### Hikes, runs, rides and more
+
+Log any activity (hike, walk, run, ride, swim, row, climb, ski, sport, HIIT, yoga) by hand or from a **GPX file** (AllTrails website → your activity → Export; Strava, Garmin… too). With Health Connect on, activities other apps save there (**AllTrails**: Profile → Settings → Health Connect; Strava, Garmin, Samsung Health…) sync in automatically. Each one adds muscle fatigue from its distance, climbing, time and effort (a big hike counts about like a solid leg day), so recovery, routine suggestions and built workouts take it into account. They show on Home, in History and in the week's calories, and count as training days for your plan and streak.
+
 ### Learning the moves
 
 Every exercise and stretch has **Form tips** (what to focus on, what to avoid, how to breathe), hand-written for the main lifts and stretches and general for the rest. Tips and cautions buried in the database's steps are pulled out into callouts. **Watch a demo** opens a YouTube search in the app; **Pin a video** saves one you like so it plays right on that exercise (and from the stretch player).

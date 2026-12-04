@@ -4,6 +4,7 @@
 
 import { Platform } from 'react-native';
 import type * as HCModule from 'react-native-health-connect';
+import { Activity, appName, dateOf, kindFromHealthType } from './activities';
 import { Workout } from './types';
 
 type HC = typeof HCModule;
@@ -15,6 +16,11 @@ const PERMISSIONS = [
   { accessType: 'read', recordType: 'RestingHeartRate' },
   { accessType: 'read', recordType: 'HeartRate' },
   { accessType: 'read', recordType: 'Steps' },
+  // Hikes, runs, rides… recorded by other apps (AllTrails, Strava, Garmin…).
+  { accessType: 'read', recordType: 'ExerciseSession' },
+  { accessType: 'read', recordType: 'Distance' },
+  { accessType: 'read', recordType: 'ElevationGained' },
+  { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
   { accessType: 'write', recordType: 'ExerciseSession' },
   { accessType: 'write', recordType: 'ActiveCaloriesBurned' },
 ] as const;
@@ -127,5 +133,67 @@ export async function saveWorkoutToHealth(w: Workout): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+const OWN_PACKAGE = 'com.timmy6336.replog';
+
+/** Whether reading other apps' activities is allowed (asks for it again if not). */
+export async function canReadActivities(): Promise<boolean> {
+  return granted('ExerciseSession');
+}
+
+/**
+ * Activities other apps saved to Health Connect in the last `days` (hikes from
+ * AllTrails, runs from Strava…), with distance, climb, calories and heart rate
+ * filled in from the same time window. Lifting sessions are skipped (they're
+ * logged here), and so are Rep Log's own sessions.
+ */
+export async function readActivities(days = 30, now = new Date()): Promise<Activity[] | null> {
+  if (!(await granted('ExerciseSession'))) return null;
+  try {
+    const since = new Date(now.getTime() - days * 864e5);
+    const r = await hc!.readRecords('ExerciseSession', { ...range(since, now), pageSize: 200 });
+    const [canDist, canElev, canKcal, canSteps] = await Promise.all([granted('Distance'), granted('ElevationGained'), granted('ActiveCaloriesBurned'), granted('Steps')]);
+    const out: Activity[] = [];
+    for (const s of r.records) {
+      const origin = s.metadata?.dataOrigin ?? null;
+      if (origin === OWN_PACKAGE || s.metadata?.clientRecordId?.startsWith('replog-')) continue;
+      const kind = kindFromHealthType(s.exerciseType);
+      if (!kind) continue;
+      const start = new Date(s.startTime);
+      const end = new Date(s.endTime);
+      if (end.getTime() - start.getTime() < 5 * 60000) continue; // ignore accidental blips
+      const win = range(start, end);
+      const [dist, elev, kcal, steps, hr] = await Promise.all([
+        canDist ? hc!.aggregateRecord({ recordType: 'Distance', ...win }).then((a) => a.DISTANCE?.inKilometers ?? null, () => null) : null,
+        canElev ? hc!.aggregateRecord({ recordType: 'ElevationGained', ...win }).then((a) => a.ELEVATION_GAINED_TOTAL?.inMeters ?? null, () => null) : null,
+        canKcal ? hc!.aggregateRecord({ recordType: 'ActiveCaloriesBurned', ...win }).then((a) => a.ACTIVE_CALORIES_TOTAL?.inKilocalories ?? null, () => null) : null,
+        canSteps ? hc!.aggregateRecord({ recordType: 'Steps', ...win }).then((a) => a.COUNT_TOTAL ?? null, () => null) : null,
+        workoutHeartRate(start.getTime(), end.getTime()),
+      ]);
+      const app = appName(origin);
+      out.push({
+        id: `hc-${s.metadata?.id ?? s.startTime}`,
+        date: dateOf(start.getTime()),
+        startedAt: start.getTime(),
+        endedAt: end.getTime(),
+        kind,
+        name: (s.title && String(s.title).trim()) || '',
+        distanceKm: dist && dist > 0.05 ? Math.round(dist * 100) / 100 : null,
+        elevationM: elev && elev > 1 ? Math.round(elev) : null,
+        kcal: kcal && kcal > 1 ? Math.round(kcal) : null,
+        avgHr: hr,
+        steps: steps || null,
+        effort: null,
+        notes: '',
+        source: 'health',
+        externalId: s.metadata?.id ?? `${origin}-${s.startTime}`,
+        app: app ?? (origin ? origin.split('.').slice(-1)[0] : null),
+      });
+    }
+    return out;
+  } catch {
+    return null;
   }
 }

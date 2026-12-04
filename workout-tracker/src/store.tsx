@@ -3,6 +3,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import { dateKey } from './dates';
+import { Activity } from './activities';
 import { Location } from './equipment';
 import { StretchLog, StretchRoutine } from './stretching';
 import { BUNDLED } from './exercises';
@@ -33,6 +34,9 @@ type Store = AppData & {
   deleteStretch: (id: string) => void;
   addStretchLog: (l: StretchLog) => void;
   deleteStretchLog: (id: string) => void;
+  /** Adds or updates activities (matched by id, or by Health Connect id). Returns how many were new. */
+  saveActivities: (list: Activity[]) => number;
+  deleteActivity: (id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -98,6 +102,21 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       deleteStretch: (id: string) => set('stretches', cur().stretches.filter((x) => x.id !== id)),
       addStretchLog: (l: StretchLog) => set('stretchLogs', [...cur().stretchLogs, l]),
       deleteStretchLog: (id: string) => set('stretchLogs', cur().stretchLogs.filter((x) => x.id !== id)),
+      saveActivities: (list: Activity[]) => {
+        const all = [...cur().activities];
+        let added = 0;
+        for (const a of list) {
+          const i = all.findIndex((x) => x.id === a.id || (a.externalId && x.externalId === a.externalId));
+          if (i >= 0) all[i] = { ...a, id: all[i].id, effort: all[i].effort ?? a.effort, notes: all[i].notes || a.notes };
+          else {
+            all.push(a);
+            added++;
+          }
+        }
+        set('activities', all.sort((a, b) => a.startedAt - b.startedAt));
+        return added;
+      },
+      deleteActivity: (id: string) => set('activities', cur().activities.filter((x) => x.id !== id)),
       replaceAll: (d: AppData) => (Object.keys(d) as (keyof AppData)[]).forEach((k) => set(k, d[k] as never)),
     };
   }, [set]);

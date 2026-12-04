@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { parseProfileLink } from './src/link';
-import { readHealth } from './src/health';
+import { readActivities, readHealth } from './src/health';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BuildScreen } from './src/screens/BuildScreen';
 import { EquipmentScreen } from './src/screens/EquipmentScreen';
@@ -96,14 +96,14 @@ function Main() {
 
   // Keep reminders in step with the plan and what you've done.
   const { settings, stretchLogs, today, routines, profile } = store;
-  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs, store.activities), [workouts, stretchLogs, store.activities]);
   const reminderKey = JSON.stringify([settings.reminders, settings.reminderTime, settings.stretchReminder, settings.stretchTime, settings.planDays, settings.starter, settings.sessionMinutes, settings.locationId, profile.goal, today, t.scheme, routines.map((r) => r.id + r.updatedAt), [...active_.keys()].filter((d) => d >= today.slice(0, 8))]);
   useEffect(() => {
     if (!settings.onboarded) return;
     const id = setTimeout(() => {
       let todayLabel: string | undefined;
       try {
-        const s = todaySession({ routines, workouts, byId, library: store.library, today, now: Date.now(), profile, settings, location: store.location, minutes: settings.sessionMinutes });
+        const s = todaySession({ routines, workouts, activities: store.activities, byId, library: store.library, today, now: Date.now(), profile, settings, location: store.location, minutes: settings.sessionMinutes });
         todayLabel = `${s.title} · about ${s.minutes} min`;
         // The home-screen widget shows the same thing.
         const plan = weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince);
@@ -171,6 +171,8 @@ function Main() {
       if (h.restingHr && h.restingHr !== s.profile.restingHr) patch.restingHr = h.restingHr;
       if (Object.keys(patch).length) s.setProfile({ ...s.profile, ...patch });
     });
+    // Hikes from AllTrails, runs from Strava… recorded in the last month.
+    readActivities(30).then((list) => list?.length && storeRef.current.saveActivities(list));
   }, [settings.health, today]);
 
   // Tapping a reminder: stretch reminders start the stretch; workout ones open Train.

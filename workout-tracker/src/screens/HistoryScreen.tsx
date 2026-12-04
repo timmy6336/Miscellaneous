@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { activeDays, consistency, effectivePlanDays } from '../habits';
+import { Activity, ACTIVITY_KINDS, activitySummary, hoursOf } from '../activities';
+import { ActivitySheet } from '../components/ActivitySheet';
 import { sendToRecipeBook } from '../sendWorkout';
 import { Button, IconButton, MonthCalendar } from '../components/ui';
 import { relative, shortDate } from '../dates';
@@ -16,8 +18,8 @@ import { Muscle, Workout } from '../types';
 import { formatVolume, formatWeight, unitLabel } from '../units';
 
 export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
-  const { t, workouts, today, profile, stretchLogs, deleteStretchLog, settings } = useStore();
-  const cons = useMemo(() => consistency(activeDays(workouts, stretchLogs), effectivePlanDays(settings, today).length, today), [workouts, stretchLogs, settings, today]);
+  const { t, workouts, today, profile, stretchLogs, deleteStretchLog, settings, activities } = useStore();
+  const cons = useMemo(() => consistency(activeDays(workouts, stretchLogs, activities), effectivePlanDays(settings, today).length, today), [workouts, stretchLogs, activities, settings, today]);
   const [month, setMonth] = useState(today);
   const [day, setDay] = useState<string | null>(null);
   const finished = useMemo(() => workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt - a.startedAt), [workouts]);
@@ -26,8 +28,12 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
     for (const w of finished) (m[w.date] ??= []).push(routineColor(w.name));
     // Stretch-only days get a green dot.
     for (const l of stretchLogs) if (!(m[l.date] ?? []).includes(t.good)) (m[l.date] ??= []).push(t.good);
+    // Hikes, runs… get an amber dot.
+    for (const a of activities) if (!(m[a.date] ?? []).includes(t.warn)) (m[a.date] ??= []).push(t.warn);
     return m;
-  }, [finished, stretchLogs, t.good]);
+  }, [finished, stretchLogs, activities, t.good, t.warn]);
+  const [editing, setEditing] = useState<Activity | null>(null);
+  const activityShown = activities.filter((a) => (day ? a.date === day : a.date.slice(0, 7) === month.slice(0, 7))).sort((a, b) => b.startedAt - a.startedAt);
   const stretchShown = stretchLogs.filter((l) => (day ? l.date === day : l.date.slice(0, 7) === month.slice(0, 7))).sort((a, b) => b.startedAt - a.startedAt);
   const shown = day ? finished.filter((w) => w.date === day) : finished.filter((w) => w.date.slice(0, 7) === month.slice(0, 7));
   const monthCount = finished.filter((w) => w.date.slice(0, 7) === month.slice(0, 7)).length;
@@ -46,12 +52,31 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
       <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
         <MonthCalendar t={t} month={month} onMonth={(m) => (setMonth(m), setDay(null))} selected={day} onSelect={(d) => setDay(day === d ? null : d)} today={today} marks={marks} />
         <Text style={{ color: t.muted, textAlign: 'center', marginTop: 8, fontSize: 13 }}>
-          {monthCount} workout{monthCount === 1 ? '' : 's'} this month · {Math.round(monthMin / 6) / 10} hours
+          {monthCount} workout{monthCount === 1 ? '' : 's'}
+          {activityShown.length && !day ? ` + ${activityShown.length} activit${activityShown.length === 1 ? 'y' : 'ies'}` : ''} this month · {Math.round((monthMin + (day ? 0 : activityShown.reduce((s, a) => s + hoursOf(a) * 60, 0))) / 6) / 10} hours
         </Text>
       </View>
 
       <Text style={[styles.section, { color: t.muted }]}>{day ? `${shortDate(day, today)} · ${relative(day, today)}` : 'This month'}</Text>
-      {!shown.length && !stretchShown.length && <Text style={{ color: t.faint }}>{day ? 'Rest day.' : 'No workouts this month yet.'}</Text>}
+      {activityShown.map((a) => (
+        <Pressable key={a.id} onPress={() => setEditing(a)} style={[styles.card, { backgroundColor: t.card, flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, paddingVertical: 12 }, shadow(t)]} accessibilityRole="button">
+          <Text style={{ fontSize: 22 }}>{ACTIVITY_KINDS[a.kind].emoji}</Text>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row' }}>
+              <Text style={{ color: t.text, fontWeight: '800', flex: 1 }} numberOfLines={1}>
+                {a.name || ACTIVITY_KINDS[a.kind].label}
+              </Text>
+              <Text style={{ color: t.muted, fontSize: 13 }}>{shortDate(a.date, today)}</Text>
+            </View>
+            <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>
+              {activitySummary(a, profile.units)}
+              {a.app ? ` · ${a.app}` : a.source === 'gpx' ? ' · GPX' : ''}
+            </Text>
+          </View>
+        </Pressable>
+      ))}
+      <ActivitySheet visible={!!editing} editing={editing} onClose={() => setEditing(null)} />
+      {!shown.length && !stretchShown.length && !activityShown.length && <Text style={{ color: t.faint }}>{day ? 'Rest day.' : 'No workouts this month yet.'}</Text>}
       {shown.map((w) => (
         <WorkoutCard key={w.id} t={t} w={w} units={profile.units} today={today} onPress={() => onOpen(w.id)} />
       ))}

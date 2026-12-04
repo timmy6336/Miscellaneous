@@ -1,6 +1,7 @@
 // Training logic: rep schemes per goal, next-session targets from history,
 // muscle recovery, which routine to do next, and calories burned.
 
+import { Activity, activityLoad } from './activities';
 import { addDays, daysBetween, fromKey } from './dates';
 import { isBodyweight, MAIN_MUSCLES, MUSCLE_LABEL } from './exercises';
 import { Exercise, ExerciseLog, Feel, Goal, Muscle, Profile, Routine, RoutineExercise, SetLog, Workout } from './types';
@@ -253,8 +254,17 @@ const RECOVERY_HOURS: Partial<Record<Muscle, number>> = { quadriceps: 40, hamstr
  */
 const FATIGUE_SCALE = 4.5;
 
-export function muscleRecovery(workouts: Workout[], library: Map<string, Exercise>, now: number): Record<Muscle, number> {
+export function muscleRecovery(workouts: Workout[], library: Map<string, Exercise>, now: number, activities: Activity[] = []): Record<Muscle, number> {
   const fatigue: Partial<Record<Muscle, number>> = {};
+  // Hikes, runs, rides… add fatigue the same way, fading at the same rate.
+  for (const a of activities) {
+    const hours = (now - a.endedAt) / 3_600_000;
+    if (hours > 24 * 7 || hours < -1) continue;
+    for (const [m, load] of Object.entries(activityLoad(a)) as [Muscle, number][]) {
+      const tau = RECOVERY_HOURS[m] ?? 26;
+      fatigue[m] = (fatigue[m] ?? 0) + load * Math.exp(-Math.max(0, hours) / tau);
+    }
+  }
   for (const w of workouts) {
     const end = w.endedAt ?? now;
     const hours = (now - end) / 3_600_000;
@@ -303,9 +313,9 @@ export type Recommendation = {
  * your usual order. Suggests a rest day when you've trained several days in a
  * row or everything is still sore.
  */
-export function recommend(routines: Routine[], workouts: Workout[], library: Map<string, Exercise>, today: string, now: number, daysPerWeek = 4): Recommendation {
+export function recommend(routines: Routine[], workouts: Workout[], library: Map<string, Exercise>, today: string, now: number, daysPerWeek = 4, activities: Activity[] = []): Recommendation {
   const finished = workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt - a.startedAt);
-  const recovery = muscleRecovery(finished, library, now);
+  const recovery = muscleRecovery(finished, library, now, activities);
   const doneToday = finished.some((w) => w.date === today);
   let streakDays = 0;
   for (let d = addDays(today, -1); finished.some((w) => w.date === d); d = addDays(d, -1)) streakDays++;

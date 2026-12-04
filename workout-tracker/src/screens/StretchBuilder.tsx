@@ -45,7 +45,7 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
   // What it's for: a routine (warm-up), a finished workout (cool-down), or nothing (general).
   // Warming up for the workout in progress (built or from a routine) unless told otherwise.
   const [forActive, setForActive] = useState(!!active && (params.routineId === undefined || params.routineId === active.routineId));
-  const defaultRoutine = params.routineId ?? recommend(routines, workouts, byId, today, Date.now()).routine?.id ?? null;
+  const defaultRoutine = params.routineId ?? recommend(routines, workouts, byId, today, Date.now(), undefined, store.activities).routine?.id ?? null;
   const [routineId, setRoutineId] = useState<string | null>(defaultRoutine);
   const [workoutId, setWorkoutId] = useState<string | null>(params.workoutId ?? finished[0]?.id ?? null);
   const [minutes, setMinutes] = useState(kind === 'mobility' ? 15 : kind === 'pre' ? 6 : 8);

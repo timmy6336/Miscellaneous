@@ -4,9 +4,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Bar } from '../components/visual';
-import { addDays, DAY, daysBetween, fromKey } from '../dates';
+import { addDays, DAY, daysBetween, fromKey, relative } from '../dates';
 import { activeDays, consistency, effectivePlanDays, MINUTE_OPTIONS, StarterStage, starterStage, WeekPlan, weekPlan } from '../habits';
 import { TodaySession, todaySession } from '../todayPlan';
+import { Activity, ACTIVITY_KINDS, activitySummary } from '../activities';
+import { ActivitySheet } from '../components/ActivitySheet';
 import { isAvailable } from '../equipment';
 import { BuildParams } from './StretchBuilder';
 import { MUSCLE_LABEL } from '../exercises';
@@ -42,11 +44,14 @@ export function HomeScreen({
   onEquipment: () => void;
   onStretch: (p: BuildParams) => void;
 }) {
-  const { t, routines, workouts, byId, library, today, profile, active, location, stretchLogs, settings, updateSettings } = useStore();
+  const { t, routines, workouts, byId, library, today, profile, active, location, stretchLogs, settings, updateSettings, activities } = useStore();
+  const [logging, setLogging] = useState<{ a: Activity | null } | null>(null);
+  // This week's other activities, newest first.
+  const recent = useMemo(() => activities.filter((a) => a.date >= addDays(today, -6)).sort((a, b) => b.startedAt - a.startedAt).slice(0, 3), [activities, today]);
   const now = Date.now();
   const [minutes, setMinutes] = useState(settings.sessionMinutes);
   const [seed, setSeed] = useState(1);
-  const active_ = useMemo(() => activeDays(workouts, stretchLogs), [workouts, stretchLogs]);
+  const active_ = useMemo(() => activeDays(workouts, stretchLogs, activities), [workouts, stretchLogs, activities]);
   const plan = useMemo(() => weekPlan(effectivePlanDays(settings, today), active_, today, settings.planSince), [settings, active_, today]);
   const cons = useMemo(() => consistency(active_, plan.target, today), [active_, plan.target, today]);
   const coach = settings.coach;
@@ -54,19 +59,19 @@ export function HomeScreen({
   // Without the coach, routines are done as written.
   const asked = !coach && routines.length ? 0 : minutes;
   const session = useMemo(
-    () => todaySession({ routines, workouts, byId, library, today, now: Date.now(), profile, settings: coach ? settings : { ...settings, starter: null }, location, minutes: asked, seed }),
+    () => todaySession({ routines, workouts, activities, byId, library, today, now: Date.now(), profile, settings: coach ? settings : { ...settings, starter: null }, location, minutes: asked, seed }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [routines, workouts, byId, library, today, profile, settings.starter, settings.mixUpDays, coach, location, asked, seed],
+    [routines, workouts, activities, byId, library, today, profile, settings.starter, settings.mixUpDays, coach, location, asked, seed],
   );
-  const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek), [routines, workouts, byId, today, profile.daysPerWeek]);
-  const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now)), [workouts, byId]);
+  const rec = useMemo(() => recommend(routines, workouts, byId, today, now, profile.daysPerWeek, activities), [routines, workouts, byId, today, profile.daysPerWeek, activities]);
+  const recovery = useMemo(() => recoveryList(muscleRecovery(workouts.filter((w) => w.endedAt), byId, now, activities)), [workouts, byId, activities]);
   const finished = workouts.filter((w) => w.endedAt);
   // Week = Monday..Sunday.
   const dow = (fromKey(today).getDay() + 6) % 7;
   const weekStart = addDays(today, -dow);
   const week = finished.filter((w) => w.date >= weekStart && w.date <= today);
   const weekVol = week.reduce((a, w) => a + w.exercises.reduce((b, e) => b + volumeOf(e.sets), 0), 0);
-  const weekKcal = week.reduce((a, w) => a + (w.kcal ?? 0), 0);
+  const weekKcal = week.reduce((a, w) => a + (w.kcal ?? 0), 0) + activities.filter((a) => a.date >= weekStart && a.date <= today).reduce((s, a) => s + (a.kcal ?? 0), 0);
   const u = profile.units;
   const best = rec.ranked[0];
   const profileIncomplete = !profile.weightKg || !profile.heightCm || !profile.birthYear;
@@ -187,6 +192,35 @@ export function HomeScreen({
         <Ionicons name="chevron-forward" size={20} color={t.faint} />
       </Pressable>
 
+      <Pressable onPress={() => setLogging({ a: null })} style={({ pressed }) => [styles.build, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]} accessibilityRole="button">
+        <View style={[styles.buildIcon, { backgroundColor: t.accentSoft }]}>
+          <Text style={{ fontSize: 22 }}>🥾</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }}>Log a hike, run or ride</Text>
+          <Text style={{ color: t.muted, fontSize: 12.5 }}>{settings.health ? 'Ones from AllTrails, Strava… sync in from Health Connect' : 'Or import a GPX file; counts towards recovery'}</Text>
+        </View>
+        <Ionicons name="add-circle" size={24} color={t.accent} />
+      </Pressable>
+      {recent.length > 0 && (
+        <View style={{ marginTop: 10, gap: 8 }}>
+          {recent.map((a) => (
+            <Pressable key={a.id} onPress={() => setLogging({ a })} style={[styles.activity, { backgroundColor: t.card }, shadow(t)]} accessibilityRole="button">
+              <Text style={{ fontSize: 20 }}>{ACTIVITY_KINDS[a.kind].emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>
+                  {a.name || ACTIVITY_KINDS[a.kind].label} <Text style={{ color: t.muted, fontWeight: '400' }}>· {relative(a.date, today)}</Text>
+                </Text>
+                <Text style={{ color: t.muted, fontSize: 12.5 }} numberOfLines={1}>
+                  {activitySummary(a, profile.units)}
+                  {a.app ? ` · ${a.app}` : ''}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       {routines.length > 1 && !active && (
         <View style={{ marginTop: 18 }}>
           <Text style={[styles.section, { color: t.muted }]}>Or pick one</Text>
@@ -227,7 +261,7 @@ export function HomeScreen({
 
       <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
         <Text style={[styles.cardTitle, { color: t.text }]}>Muscle recovery</Text>
-        <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 10 }}>Based on the sets you've done in the last few days.</Text>
+        <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 10 }}>Based on the sets and activities from the last few days.</Text>
         <View style={styles.muscles}>
           {recovery.map((m) => (
             <View key={m.muscle} style={[styles.muscle, { backgroundColor: recoverySoft(t, m.value) }]}>
@@ -250,6 +284,7 @@ export function HomeScreen({
           <Text style={{ color: t.muted, flex: 1 }}>{profile.healthNotes.trim()}</Text>
         </View>
       )}
+      <ActivitySheet visible={!!logging} editing={logging?.a ?? null} onClose={() => setLogging(null)} />
     </ScrollView>
   );
 }
@@ -481,5 +516,6 @@ const styles = StyleSheet.create({
   heroLinks: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 18, marginTop: 12 },
   heroLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heroLinkText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  activity: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
   milestone: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 14, marginTop: 16 },
 });

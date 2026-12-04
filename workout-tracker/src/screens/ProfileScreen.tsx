@@ -3,7 +3,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
-import { connectHealth, healthStatus, openHealthSettings, readHealth } from '../health';
+import { connectHealth, healthStatus, openHealthSettings, readActivities, readHealth } from '../health';
 import { Button, Chip, Field, IconButton, Sheet } from '../components/ui';
 import { DAY } from '../dates';
 import { MINUTE_OPTIONS, starterStage } from '../habits';
@@ -290,6 +290,27 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
               }}
             />
           </View>
+          {settings.health && (
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ color: t.muted, fontSize: 12.5, lineHeight: 18, marginBottom: 8 }}>
+                Hikes, runs and rides other apps save to Health Connect (AllTrails, Strava, Garmin, Samsung Health…) come in automatically each day and count towards recovery. In AllTrails: Profile → Settings → Health Connect.
+              </Text>
+              <Button
+                t={t}
+                kind="secondary"
+                icon="sync-outline"
+                label="Sync activities now"
+                onPress={async () => {
+                  let list = await readActivities(30);
+                  // Connected before activities were added: ask for the extra access.
+                  if (list === null && (await connectHealth())) list = await readActivities(30);
+                  if (list === null) return Alert.alert('No access to activities', 'Allow Rep Log to read exercise, distance and elevation in Health Connect.', [{ text: 'OK' }, { text: 'Open Health Connect', onPress: openHealthSettings }]);
+                  const added = store.saveActivities(list);
+                  Alert.alert('Synced', list.length ? `${list.length} activit${list.length === 1 ? 'y' : 'ies'} from the last 30 days${added ? `, ${added} new` : ''}.` : 'No activities from other apps in the last 30 days.');
+                }}
+              />
+            </View>
+          )}
         </Card>
       )}
 
@@ -335,7 +356,7 @@ export function ProfileScreen({ onEquipment }: { onEquipment: () => void }) {
             icon="share-outline"
             label="Export"
             style={{ flex: 1 }}
-            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings, stretches: store.stretches, stretchLogs: store.stretchLogs }) })}
+            onPress={() => Share.share({ title: 'Rep Log backup', message: makeBackup({ routines: store.routines, workouts: store.workouts, exercises: store.exercises, profile, body: store.body, settings, stretches: store.stretches, stretchLogs: store.stretchLogs, activities: store.activities }) })}
           />
           <Button t={t} kind="secondary" icon="download-outline" label="Restore" style={{ flex: 1 }} onPress={() => setRestoring(true)} />
         </View>
