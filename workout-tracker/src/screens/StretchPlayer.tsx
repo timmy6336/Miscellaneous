@@ -6,6 +6,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openDemo } from '../components/ExerciseVideo';
 import { Button, IconButton } from '../components/ui';
 import { Ring } from '../components/visual';
 import { imageUrls, MUSCLE_LABEL } from '../exercises';
@@ -164,6 +165,22 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
         )}
         <Text style={{ color: t.text, fontSize: 22, fontWeight: '800', marginTop: 16, textAlign: 'center' }}>{ex?.name ?? 'Stretch'}</Text>
         <Text style={{ color: t.muted, marginTop: 2 }}>{ex ? [...ex.primary].map((m) => MUSCLE_LABEL[m]).join(', ') : ''}</Text>
+        {ex && (
+          <Pressable
+            onPress={() => {
+              // Pause while you watch.
+              if (pausedLeft == null) setPausedLeft(left);
+              openDemo(ex, settings.videos?.[ex.id] ?? null);
+            }}
+            style={styles.watch}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Watch how to do ${ex.name}`}
+          >
+            <Ionicons name="logo-youtube" size={16} color={t.accent} />
+            <Text style={{ color: t.accent, fontWeight: '700' }}>Watch how</Text>
+          </Pressable>
+        )}
 
         <View style={{ marginTop: 18 }}>
           <Ring t={t} size={170} stroke={12} value={step.seconds - left} goal={step.seconds} color={ringColor}>
@@ -222,6 +239,7 @@ const styles = StyleSheet.create({
   progress: { height: 4 },
   photo: { width: '100%', height: 200, borderRadius: 20, overflow: 'hidden' },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
+  watch: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   howto: { borderRadius: 16, padding: 14, marginTop: 18, alignSelf: 'stretch' },
   controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 28, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   ctrl: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },

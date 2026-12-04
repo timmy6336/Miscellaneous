@@ -4,6 +4,10 @@ A workout tracker for Android: save routines, run them with suggested weights an
 
 ## Features
 
+### Learning the moves
+
+Every exercise and stretch has **Form tips** (what to focus on, what to avoid, how to breathe), hand-written for the main lifts and stretches and general for the rest. Tips and cautions buried in the database's steps are pulled out into callouts. **Watch a demo** opens a YouTube search in the app; **Pin a video** saves one you like so it plays right on that exercise (and from the stretch player).
+
 ### Built to make the habit easy
 
 All of this is the **habit coach**, on by default for beginners. Turn it off in Profile → Plan & reminders for a plain routine tracker: routines as written, logging, progression and "what to train today" recommendations, without time-boxed sessions, streaks, feel buttons or nudges.

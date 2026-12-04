@@ -7,17 +7,20 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.0",
     "expo-build-properties": "~58.0.12",
+    "expo-clipboard": "~58.0.4",
     "expo-haptics": "~58.0.8",
     "expo-keep-awake": "~58.0.4",
     "expo-notifications": "~58.1.11",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
+    "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-android-widget": "^0.26.0",
     "react-native-health-connect": "4.1.5",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

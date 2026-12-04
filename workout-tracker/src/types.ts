@@ -166,6 +166,8 @@ export type Settings = {
    * that still recommends what to train.
    */
   coach: boolean;
+  /** Your own demo video per exercise/stretch id (a YouTube link). */
+  videos: Record<string, string>;
   /** Built workouts avoid exercises done in this many past days (0 = off). */
   mixUpDays: number;
   /** First-run questions answered. */

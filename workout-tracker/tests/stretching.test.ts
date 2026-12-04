@@ -91,3 +91,22 @@ test('built workouts get matching warm-ups and cool-downs', async () => {
   assert.equal(cooldownMinutes(new Map([['biceps', 3]])), 5);
   assert.ok(cooldownMinutes(new Map([['chest', 6], ['lats', 6], ['quadriceps', 6], ['hamstrings', 6], ['shoulders', 6], ['glutes', 6]])) >= 8);
 });
+
+test('form guides, tips and demo links', async () => {
+  const { guideFor, splitInstructions, youtubeId, youtubeStart, demoSearchUrl } = await import('../src/data/formGuide');
+  const byId = new Map(BUNDLED.map((e) => [e.id, e]));
+  assert.ok(guideFor(byId.get('Dumbbell_Bench_Press')!)!.cues.length >= 3);
+  assert.equal(guideFor(byId.get('Dumbbell_Bench_Press')!)!.general, undefined);
+  assert.equal(guideFor(byId.get('Decline_Dumbbell_Bench_Press')!)!.general, 'presses');
+  assert.ok(guideFor(byId.get('Childs_Pose')!)!.breathe);
+  const sp = splitInstructions(['Sit on the bench. Tip: Keep the elbows close.', 'Curl up.', 'Caution: go light at first.']);
+  assert.deepEqual(sp.steps, ['Sit on the bench.', 'Curl up.']);
+  assert.deepEqual(sp.tips, ['Tip: Keep the elbows close.', 'Caution: go light at first.']);
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://example.com/video'), null);
+  assert.equal(youtubeStart('https://youtu.be/dQw4w9WgXcQ?t=90'), 90);
+  assert.equal(youtubeStart('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s'), 90);
+  assert.match(demoSearchUrl(byId.get('Pushups')!), /search_query=Pushups%20proper%20form/);
+});

@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true
   genFocus: 'auto',
   coach: true,
   mixUpDays: 14,
+  videos: {},
   onboarded: false,
   sessionMinutes: 30,
   planDays: [1, 3, 5],

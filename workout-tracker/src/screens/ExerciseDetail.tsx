@@ -4,7 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { ExerciseVideo } from '../components/ExerciseVideo';
 import { IconButton } from '../components/ui';
+import { guideFor, splitInstructions } from '../data/formGuide';
+import { stretchType } from '../stretching';
 import { shortDate } from '../dates';
 import { imageUrls, MUSCLE_LABEL } from '../exercises';
 import { progressSeries } from '../session';
@@ -27,6 +30,9 @@ export function ExerciseDetail({ exercise: e, onBack }: { exercise: Exercise; on
   const series = useMemo(() => progressSeries(workouts, e.id), [workouts, e.id]);
   const weighted = series.some((s) => s.topWeight);
   const best = series.length ? series.reduce((a, b) => (b.best > a.best ? b : a)) : null;
+  const guide = useMemo(() => guideFor(e, stretchType(e) === 'dynamic'), [e]);
+  const how = useMemo(() => splitInstructions(e.instructions.filter((s) => !s.startsWith('Benefits:'))), [e]);
+  const benefits = e.instructions.find((s) => s.startsWith('Benefits:'));
 
   return (
     <View style={{ flex: 1 }}>
@@ -71,6 +77,34 @@ export function ExerciseDetail({ exercise: e, onBack }: { exercise: Exercise; on
           <Fact t={t} label="Force" value={e.force ?? '—'} />
         </View>
 
+        <ExerciseVideo exercise={e} />
+
+        {guide && (
+          <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
+            <Text style={[styles.h2, { color: t.text }]}>Form tips</Text>
+            {guide.general && <Text style={{ color: t.faint, fontSize: 12, marginTop: -4, marginBottom: 8 }}>General tips for {guide.general}</Text>}
+            {guide.cues.map((c, i) => (
+              <View key={i} style={styles.bullet}>
+                <Ionicons name="checkmark-circle" size={18} color={t.good} />
+                <Text style={{ color: t.text, flex: 1, fontSize: 15, lineHeight: 21 }}>{c}</Text>
+              </View>
+            ))}
+            {guide.mistakes.length > 0 && <Text style={{ color: t.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginTop: 10, marginBottom: 4 }}>AVOID</Text>}
+            {guide.mistakes.map((c, i) => (
+              <View key={i} style={styles.bullet}>
+                <Ionicons name="close-circle" size={18} color={t.bad} />
+                <Text style={{ color: t.text, flex: 1, fontSize: 15, lineHeight: 21 }}>{c}</Text>
+              </View>
+            ))}
+            {!!guide.breathe && (
+              <View style={[styles.bullet, { marginTop: 6 }]}>
+                <Ionicons name="leaf-outline" size={18} color={t.accent} />
+                <Text style={{ color: t.muted, flex: 1, fontSize: 14, lineHeight: 20 }}>{guide.breathe}</Text>
+              </View>
+            )}
+          </View>
+        )}
+
         {best && (
           <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
             <Text style={[styles.h2, { color: t.text }]}>Your progress</Text>
@@ -94,8 +128,8 @@ export function ExerciseDetail({ exercise: e, onBack }: { exercise: Exercise; on
 
         <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
           <Text style={[styles.h2, { color: t.text }]}>How to do it</Text>
-          {e.instructions.length ? (
-            e.instructions.map((s, i) => (
+          {how.steps.length ? (
+            how.steps.map((s, i) => (
               <View key={i} style={styles.step}>
                 <View style={[styles.num, { backgroundColor: t.accentSoft }]}>
                   <Text style={{ color: t.accent, fontWeight: '800' }}>{i + 1}</Text>
@@ -104,8 +138,15 @@ export function ExerciseDetail({ exercise: e, onBack }: { exercise: Exercise; on
               </View>
             ))
           ) : (
-            <Text style={{ color: t.muted }}>No instructions for this one.</Text>
+            <Text style={{ color: t.muted }}>No step-by-step for this one. The video and form tips above cover it.</Text>
           )}
+          {how.tips.map((tip, i) => (
+            <View key={i} style={[styles.tip, { backgroundColor: t.warnSoft }]}>
+              <Ionicons name="alert-circle-outline" size={18} color={t.warn} />
+              <Text style={{ color: t.text, flex: 1, fontSize: 14, lineHeight: 20 }}>{tip}</Text>
+            </View>
+          ))}
+          {!!benefits && <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20, marginTop: 8 }}>{benefits}</Text>}
         </View>
         <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>
           {e.source === 'wger'
@@ -169,6 +210,8 @@ function Fact({ t, label, value }: { t: Theme; label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  bullet: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginBottom: 6 },
+  tip: { flexDirection: 'row', gap: 8, borderRadius: 12, padding: 10, marginTop: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   photo: { height: 240, borderRadius: 20, overflow: 'hidden' },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
