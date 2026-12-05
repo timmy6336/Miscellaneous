@@ -170,6 +170,8 @@ export type Settings = {
   coach: boolean;
   /** Your own demo video per exercise/stretch id (a YouTube link). */
   videos: Record<string, string>;
+  /** Your YouTube Data API key, to find demo videos automatically. Kept out of backups. */
+  youtubeKey?: string;
   /** Built workouts avoid exercises done in this many past days (0 = off). */
   mixUpDays: number;
   /** First-run questions answered. */

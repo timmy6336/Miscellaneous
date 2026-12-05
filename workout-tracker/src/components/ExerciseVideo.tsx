@@ -1,16 +1,18 @@
-// Demo videos: your own pinned YouTube video plays right here; otherwise a
-// YouTube search for a good demo opens in an in-app browser.
+// Demo videos: your own pinned YouTube video plays right here; with a YouTube
+// API key one is found automatically; otherwise a YouTube search opens in an
+// in-app browser.
 
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { demoSearchUrl, youtubeId, youtubeStart } from '../data/formGuide';
 import { useStore } from '../store';
 import { shadow } from '../theme';
 import { Exercise } from '../types';
+import { findVideos, FoundVideo, savedVideos, YouTubeError } from '../youtube';
 import { Button, Sheet } from './ui';
 
 const APP_ORIGIN = 'https://replog.app';
@@ -39,8 +41,41 @@ export function ExerciseVideo({ exercise: e }: { exercise: Exercise }) {
     setPinning(true);
   };
 
+  // Found automatically (with a key), when you haven't pinned your own.
+  const key = settings.youtubeKey;
+  const [found, setFound] = useState<FoundVideo[] | null>(null);
+  const [pick, setPick] = useState(0);
+  const [finding, setFinding] = useState(false);
+  const [findError, setFindError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setFound(null);
+    setPick(0);
+    setFindError(null);
+    if (pinned) return;
+    (async () => {
+      const saved = await savedVideos(e.id);
+      if (saved) return live && setFound(saved);
+      if (!key) return;
+      setFinding(true);
+      try {
+        const v = await findVideos(e, key);
+        if (live) setFound(v);
+      } catch (err) {
+        if (live) setFindError(err instanceof YouTubeError ? err.message : 'Couldn’t reach YouTube.');
+      } finally {
+        if (live) setFinding(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [e.id, pinned, key]);
+  const auto = !pinned && found?.length ? found[pick % found.length] : null;
+
   const start = pinned ? youtubeStart(pinned) : null;
-  const embed = id ? `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent(APP_ORIGIN)}${start ? `&start=${start}` : ''}` : null;
+  const playId = id ?? auto?.id ?? null;
+  const embed = playId ? `https://www.youtube-nocookie.com/embed/${playId}?playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent(APP_ORIGIN)}${start ? `&start=${start}` : ''}` : null;
 
   return (
     <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
@@ -73,17 +108,46 @@ export function ExerciseVideo({ exercise: e }: { exercise: Exercise }) {
             />
           </View>
         ))}
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: embed ? 10 : 0 }}>
+      {finding && !embed && (
+        <View style={[styles.player, { backgroundColor: t.inputBg, alignItems: 'center', justifyContent: 'center' }]}>
+          <ActivityIndicator color={t.accent} />
+          <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 6 }}>Finding a demo…</Text>
+        </View>
+      )}
+      {auto && (
+        <View style={{ marginTop: 8 }}>
+          <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }} numberOfLines={2}>
+            {auto.title}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 12 }}>
+            {auto.channel} · found automatically{found!.length > 1 ? ` · ${(pick % found!.length) + 1} of ${found!.length}` : ''}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 16, marginTop: 6 }}>
+            {found!.length > 1 && (
+              <Pressable onPress={() => setPick(pick + 1)} hitSlop={8} accessibilityRole="button" style={styles.link}>
+                <Ionicons name="play-skip-forward-outline" size={15} color={t.accent} />
+                <Text style={{ color: t.accent, fontWeight: '600', fontSize: 13 }}>Another video</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={() => save(`https://youtu.be/${auto.id}`)} hitSlop={8} accessibilityRole="button" style={styles.link}>
+              <Ionicons name="pin-outline" size={15} color={t.accent} />
+              <Text style={{ color: t.accent, fontWeight: '600', fontSize: 13 }}>Keep this one</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+      {findError && <Text style={{ color: t.muted, fontSize: 12.5, marginBottom: 8 }}>{findError}</Text>}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: embed || finding ? 10 : 0 }}>
         <Pressable onPress={() => openDemo(e, pinned && !id ? pinned : null)} style={[styles.btn, { backgroundColor: t.accentSoft }]} accessibilityRole="button">
           <Ionicons name="logo-youtube" size={18} color={t.accent} />
-          <Text style={{ color: t.accent, fontWeight: '700' }}>{pinned ? 'Find other demos' : 'Watch a demo'}</Text>
+          <Text style={{ color: t.accent, fontWeight: '700' }}>{pinned || auto ? 'Find other demos' : 'Watch a demo'}</Text>
         </Pressable>
         <Pressable onPress={startPin} style={[styles.btn, { backgroundColor: t.inputBg }]} accessibilityRole="button">
           <Ionicons name="pin-outline" size={18} color={t.text} />
           <Text style={{ color: t.text, fontWeight: '700' }}>{pinned ? 'Change video' : 'Pin a video'}</Text>
         </Pressable>
       </View>
-      {!pinned && <Text style={{ color: t.faint, fontSize: 12, marginTop: 8 }}>Found a demo you like? Copy its link, tap Pin a video, and it’ll play here every time.</Text>}
+      {!pinned && !auto && <Text style={{ color: t.faint, fontSize: 12, marginTop: 8 }}>Found a demo you like? Copy its link, tap Pin a video, and it’ll play here every time.</Text>}
 
       <Sheet t={t} visible={pinning} onClose={() => setPinning(false)} title="Pin a video">
         <Text style={{ color: t.muted, marginBottom: 8 }}>Paste a YouTube link (from Share → Copy link in the YouTube app).</Text>
@@ -119,5 +183,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: 18, padding: 16, marginTop: 14 },
   player: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden' },
   btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 11 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   input: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15 },
 });

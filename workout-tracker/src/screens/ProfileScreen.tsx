@@ -11,6 +11,7 @@ import { askPermission } from '../notify';
 import { Segmented } from '../components/visual';
 import { useStore } from '../store';
 import { makeBackup, readBackup } from '../storage';
+import { checkYouTubeKey } from '../youtube';
 import { GOALS, restingKcal } from '../training';
 import { shadow, Theme } from '../theme';
 import { Experience, Goal, Profile } from '../types';
@@ -39,6 +40,8 @@ export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => voi
   });
   const [restoring, setRestoring] = useState(false);
   const [backup, setBackup] = useState('');
+  const [ytKey, setYtKey] = useState(settings.youtubeKey ?? '');
+  const [showKey, setShowKey] = useState(false);
 
   const set = (patch: Partial<Profile>) => store.setProfile({ ...profile, ...patch });
   const stage = starterStage(settings.starter, today);
@@ -342,6 +345,40 @@ export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => voi
         />
       </Card>
 
+      <Card t={t} title="Demo videos" icon="logo-youtube">
+        <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginBottom: 8 }}>
+          Optional: with a free YouTube Data API key, each exercise and stretch finds a short demo video by itself and plays it right on its page (about 100 new exercises a day; found videos are kept). It stays on this phone and isn’t included in backups.
+        </Text>
+        <Field t={t} label="YouTube API key" value={ytKey} onChangeText={setYtKey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!showKey} placeholder="Paste your key" />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button t={t} kind="secondary" icon={showKey ? 'eye-off-outline' : 'eye-outline'} label={showKey ? 'Hide' : 'Show'} onPress={() => setShowKey(!showKey)} style={{ flex: 1 }} />
+          <Button
+            t={t}
+            icon="checkmark"
+            label={ytKey.trim() === settings.youtubeKey ? 'Test' : 'Save & test'}
+            disabled={!ytKey.trim()}
+            style={{ flex: 1 }}
+            onPress={async () => {
+              updateSettings({ youtubeKey: ytKey.trim() });
+              try {
+                await checkYouTubeKey(ytKey.trim());
+                Alert.alert('Key works', 'Open any exercise to see its demo video.');
+              } catch (e) {
+                Alert.alert('Key didn’t work', (e as Error).message);
+              }
+            }}
+          />
+        </View>
+        {!!settings.youtubeKey && (
+          <Pressable onPress={() => (updateSettings({ youtubeKey: undefined }), setYtKey(''))} style={{ marginTop: 8 }}>
+            <Text style={{ color: t.error, fontSize: 13 }}>Remove key</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={() => Linking.openURL('https://console.cloud.google.com/apis/library/youtube.googleapis.com')} style={{ marginTop: 6 }}>
+          <Text style={{ color: t.accent, fontSize: 13 }}>Get a free key from Google Cloud (enable “YouTube Data API v3”, then Credentials → API key)</Text>
+        </Pressable>
+      </Card>
+
       <Card t={t} title="App" icon="settings-outline">
         <Segmented
           t={t}
@@ -390,7 +427,7 @@ export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => voi
               const d = readBackup(backup);
               Alert.alert('Replace everything?', `${d.workouts.length} workouts and ${d.routines.length} routines will replace what's here.`, [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Replace', style: 'destructive', onPress: () => (store.replaceAll(d), setRestoring(false), setBackup('')) },
+                { text: 'Replace', style: 'destructive', onPress: () => (store.replaceAll({ ...d, settings: { ...d.settings, youtubeKey: settings.youtubeKey } }), setRestoring(false), setBackup('')) },
               ]);
             } catch (e) {
               Alert.alert('Couldn’t restore', (e as Error).message);

@@ -112,7 +112,11 @@ export async function loadAll(): Promise<AppData> {
 
 export const BACKUP_KIND = 'replog-backup';
 
-export const makeBackup = (d: AppData) => JSON.stringify({ kind: BACKUP_KIND, version: 1, exportedAt: new Date().toISOString(), ...d });
+/** The backup text. Your API key stays on the phone. */
+export const makeBackup = (d: AppData) => {
+  const { youtubeKey: _key, ...settings } = d.settings;
+  return JSON.stringify({ kind: BACKUP_KIND, version: 1, exportedAt: new Date().toISOString(), ...d, settings });
+};
 
 export function readBackup(text: string): AppData {
   let o: any;
@@ -128,7 +132,7 @@ export function readBackup(text: string): AppData {
     exercises: o.exercises ?? [],
     profile: { ...DEFAULT_PROFILE, ...o.profile },
     body: o.body ?? [],
-    settings: { ...DEFAULT_SETTINGS, ...o.settings },
+    settings: { ...DEFAULT_SETTINGS, ...o.settings, youtubeKey: undefined },
     stretches: o.stretches ?? [],
     stretchLogs: o.stretchLogs ?? [],
     activities: o.activities ?? [],

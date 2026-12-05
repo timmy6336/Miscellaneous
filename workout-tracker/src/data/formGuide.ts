@@ -230,9 +230,14 @@ export function splitInstructions(steps: string[]): { steps: string[]; tips: str
 }
 
 /** A YouTube search for a good demo of this exercise or stretch. */
-export function demoSearchUrl(e: Exercise): string {
+/** What to search YouTube for to find a demo of this exercise. */
+export function demoQuery(e: Exercise): string {
   const kind = e.origin === 'yoga' ? 'yoga pose tutorial' : e.category === 'stretching' ? 'stretch how to' : 'proper form';
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${e.name} ${kind}`)}`;
+  return `${e.name} ${kind}`;
+}
+
+export function demoSearchUrl(e: Exercise): string {
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(demoQuery(e))}`;
 }
 
 /** The video id in a YouTube link (watch, youtu.be, shorts, embed), or null. */
