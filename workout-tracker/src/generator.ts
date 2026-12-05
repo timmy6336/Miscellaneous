@@ -118,6 +118,19 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
     if (r < 0.55 && IMPORTANCE[m] >= 0.6) resting.push(m);
     need[m] = n;
   }
+  // Rotate: when choosing freely, muscles your last workout or two focused on
+  // step back even if they've recovered (Friday's chest day shouldn't come
+  // straight back on Monday), so the week covers everything.
+  const rotated: Muscle[] = [];
+  if (focus === 'auto' && (opts.mixUpDays ?? RECENT_DAYS) > 0) {
+    const last = lastSessionMuscles(ctx.workouts, ctx.byId, ctx.today);
+    for (const [m, f] of last) {
+      if (need[m] > 0 && f < 1) {
+        need[m] *= f;
+        if (f <= 0.5 && IMPORTANCE[m] >= 0.6) rotated.push(m);
+      }
+    }
+  }
   // Full body: make sure legs and upper both get a look-in.
   if (focus === 'full') for (const m of ['quadriceps', 'chest', 'lats', 'hamstrings', 'shoulders'] as Muscle[]) if (recovery[m] >= 0.55) need[m] = Math.max(need[m], IMPORTANCE[m]);
 
@@ -220,9 +233,47 @@ export function generateWorkout(opts: GenOptions, ctx: { library: Exercise[]; by
   const notes: string[] = [];
   if (focus !== 'auto' && sore.length && sore.reduce((a, m) => a + IMPORTANCE[m], 0) >= (focusMuscles ?? []).reduce((a, m) => a + IMPORTANCE[m], 0) / 3)
     notes.push(`${sore.map((m) => MUSCLE_LABEL[m]).join(', ')} ${sore.length > 1 ? 'are' : 'is'} still recovering, so ${sore.length > 1 ? 'they’re' : 'it’s'} left out. “Whatever’s rested” may suit today better.`);
+  const gaveBreak = rotated.filter((m) => !targets.includes(m));
+  if (gaveBreak.length) notes.push(`Mixing it up: your last workout focused on ${listOf(gaveBreak.map((m) => MUSCLE_LABEL[m].toLowerCase()))}, so today works something else.`);
   if (exercises.length < count) notes.push(`Only found ${exercises.length} good exercise${exercises.length === 1 ? '' : 's'} for this with your equipment.`);
   const note = notes.length ? notes.join(' ') : null;
   return { exercises, targets, resting, minutes, title: `${label}${location ? ` · ${location.name}` : ''}`, note, restSec: opts.restSec ?? null };
+}
+
+const listOf = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * Muscles your recent sessions (last 7 days) focused on, with how much to
+ * scale down their need: the latest session's main muscles 0.3, the one
+ * before 0.65. A muscle only counts as a session's focus if it got a real
+ * share of the work (at least 2 hard sets as a main muscle).
+ */
+export function lastSessionMuscles(workouts: Workout[], byId: Map<string, Exercise>, today: string): Map<Muscle, number> {
+  const since = addDays(today, -7);
+  const recent = workouts
+    .filter((w) => w.endedAt && w.date >= since && w.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.endedAt ?? 0) - (a.endedAt ?? 0));
+  const out = new Map<Muscle, number>();
+  const sessions: Workout[][] = [];
+  // Workouts on the same day count as one session.
+  for (const w of recent) {
+    const s = sessions[sessions.length - 1];
+    if (s && s[0].date === w.date) s.push(w);
+    else if (sessions.length < 2) sessions.push([w]);
+    else break;
+  }
+  sessions.forEach((ws, i) => {
+    const sets = new Map<Muscle, number>();
+    for (const w of ws)
+      for (const e of w.exercises) {
+        const ex = byId.get(e.exerciseId);
+        const n = e.sets.filter((x) => x.done && !x.warmup).length;
+        if (ex && n) for (const m of ex.primary) sets.set(m, (sets.get(m) ?? 0) + n);
+      }
+    const f = i === 0 ? 0.3 : 0.65;
+    for (const [m, n] of sets) if (n >= 2 && !out.has(m)) out.set(m, f);
+  });
+  return out;
 }
 
 /** How far back "recently done" looks, and how strongly a repeat is avoided. */

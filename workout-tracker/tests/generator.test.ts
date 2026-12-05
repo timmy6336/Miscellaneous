@@ -124,3 +124,36 @@ test('mixes up exercises done in the last two weeks', async () => {
   // Older than two weeks: no longer counts as recent.
   assert.equal(recentExercises([log(addDays(today, -(RECENT_DAYS + 1)))], today).size, 0);
 });
+
+test('rotates muscle groups: Friday’s muscles step back on Monday even when rested', async () => {
+  const { lastSessionMuscles } = await import('../src/generator');
+  const monday = '2026-12-07';
+  const mondayNow = Date.parse(monday + 'T09:00:00');
+  const session = (date: string, ids: string[]): Workout => {
+    const t0 = Date.parse(date + 'T17:00:00');
+    return { id: date, routineId: null, name: 'W', date, startedAt: t0, endedAt: t0 + 3e6, notes: '', exercises: ids.map((id, i) => ({ id: String(i), exerciseId: id, name: id, repMin: 8, repMax: 12, restSec: 90, note: '', group: null, sets: [1, 2, 3].map((n) => ({ id: String(n), weight: 20, reps: 10, done: true })) })) };
+  };
+  const friday = session('2026-12-04', ['Dumbbell_Bench_Press', 'Dumbbell_Shoulder_Press', 'One-Arm_Dumbbell_Row', 'Dumbbell_Bicep_Curl', 'Pushups']);
+  const c = { library: BUNDLED, byId: lib, workouts: [friday], routines: [], today: monday, now: mondayNow };
+  const opts = { count: 5, focus: 'auto' as const, location: home, goal: 'muscle' as const, experience: 'intermediate' as const, seed: 1 };
+  const g = generateWorkout(opts, c);
+  const lower = ['quadriceps', 'hamstrings', 'glutes', 'calves', 'lower back', 'adductors', 'abductors', 'abdominals'];
+  const lowerCount = g.exercises.filter((x) => x.exercise.primary.some((m) => lower.includes(m))).length;
+  assert.ok(lowerCount >= 4, g.exercises.map((x) => x.exercise.name).join(', '));
+  assert.ok(!g.exercises.some((x) => x.exercise.primary.includes('chest')), g.exercises.map((x) => x.exercise.name).join(', '));
+  assert.match(g.note ?? '', /Mixing it up: your last workout focused on .*chest/);
+  // Muscles are rested (this isn't the recovery rule at work).
+  assert.ok(!g.resting.includes('chest'));
+  // Mix-up off: chest is fair game again.
+  const off = generateWorkout({ ...opts, mixUpDays: 0 }, c);
+  assert.ok(off.exercises.some((x) => x.exercise.primary.includes('chest') || x.exercise.primary.includes('shoulders')), off.exercises.map((x) => x.exercise.name).join(', '));
+  // A chosen focus is respected as-is.
+  const upper = generateWorkout({ ...opts, focus: 'upper' }, c);
+  assert.ok(upper.exercises.some((x) => x.exercise.primary.includes('chest')));
+  // The session before last counts less; over a week ago, not at all.
+  const legs = session('2026-12-02', ['Goblet_Squat', 'Romanian_Deadlift']);
+  const m = lastSessionMuscles([friday, legs], lib, monday);
+  assert.equal(m.get('chest'), 0.3);
+  assert.equal(m.get('quadriceps'), 0.65);
+  assert.equal(lastSessionMuscles([session('2026-11-28', ['Dumbbell_Bench_Press'])], lib, monday).size, 0);
+});
