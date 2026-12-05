@@ -135,6 +135,7 @@ export function RoutineEditor({ initial, isNew, onClose, onOpenExercise }: { ini
       <ExercisePicker
         visible={!!picker}
         title={picker?.mode === 'alt' ? 'Add an alternative' : picker?.mode === 'swap' ? 'Replace exercise' : 'Add exercise'}
+        replacing={picker && picker.mode !== 'add' ? byId.get(r.exercises.find((x) => x.id === picker.id)?.exerciseId ?? '') ?? null : null}
         onClose={() => setPicker(null)}
         onPick={(ex) => {
           if (picker?.mode === 'swap') setEx(picker.id, { exerciseId: ex.id, name: ex.name });

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { isAvailable } from '../equipment';
+import { isAvailable, substitutes } from '../equipment';
 import { customExercise, imageUrls, MUSCLE_GROUPS, MUSCLE_LABEL, searchExercises } from '../exercises';
 import { useStore } from '../store';
 import { Theme } from '../theme';
@@ -12,15 +12,28 @@ import { Exercise, Muscle } from '../types';
 import { fetchWgerExercise, searchWger, WgerHit } from '../wger';
 import { Button, Chip } from './ui';
 
-export function ExercisePicker({ visible, onClose, onPick, title = 'Add exercise' }: { visible: boolean; onClose: () => void; onPick: (e: Exercise) => void; title?: string }) {
+export function ExercisePicker({
+  visible,
+  onClose,
+  onPick,
+  title = 'Add exercise',
+  replacing = null,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onPick: (e: Exercise) => void;
+  title?: string;
+  /** When swapping: exercises for the same muscles come first. */
+  replacing?: Exercise | null;
+}) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      {visible && <Body onClose={onClose} onPick={onPick} title={title} />}
+      {visible && <Body onClose={onClose} onPick={onPick} title={title} replacing={replacing} />}
     </Modal>
   );
 }
 
-function Body({ onClose, onPick, title }: { onClose: () => void; onPick: (e: Exercise) => void; title: string }) {
+function Body({ onClose, onPick, title, replacing }: { onClose: () => void; onPick: (e: Exercise) => void; title: string; replacing: Exercise | null }) {
   const { t, library, addExercises, location } = useStore();
   const [query, setQuery] = useState('');
   const [mine, setMine] = useState(!!location);
@@ -30,11 +43,19 @@ function Body({ onClose, onPick, title }: { onClose: () => void; onPick: (e: Exe
   const [muscles, setMuscles] = useState<Muscle[]>([]);
   const groupMuscles = MUSCLE_GROUPS.find((g) => g.label === group)?.muscles ?? null;
   const results = useMemo(() => {
+    // Swapping with no search: the closest matches for the same muscles, best first.
+    if (replacing && !query.trim() && !groupMuscles) return substitutes(replacing, library, mine ? location : null, 80);
     let base = searchExercises(query, library);
     if (!query.trim() && groupMuscles) base = library.filter((e) => e.primary.some((m) => groupMuscles.includes(m)) && e.category !== 'stretching');
     if (mine && location) base = base.filter((e) => isAvailable(e, location));
-    return (groupMuscles ? base.filter((e) => e.primary.some((m) => groupMuscles.includes(m))) : base).slice(0, 120);
-  }, [query, library, groupMuscles, mine, location]);
+    base = groupMuscles ? base.filter((e) => e.primary.some((m) => groupMuscles.includes(m))) : base;
+    if (replacing) {
+      // Searching while swapping: same-muscle matches first, keeping search order within each.
+      const same = (e: Exercise) => e.primary.some((m) => replacing.primary.includes(m));
+      base = [...base.filter(same), ...base.filter((e) => !same(e))].filter((e) => e.id !== replacing.id);
+    }
+    return base.slice(0, 120);
+  }, [query, library, groupMuscles, mine, location, replacing]);
 
   const pick = (e: Exercise) => {
     if (e.source && !library.some((x) => x.id === e.id)) addExercises([e]);
@@ -92,6 +113,12 @@ function Body({ onClose, onPick, title }: { onClose: () => void; onPick: (e: Exe
           ))}
         </ScrollView>
       </View>
+      {replacing && !query.trim() && !group && (
+        <Text style={{ color: t.muted, fontSize: 13, paddingHorizontal: 16, marginBottom: 4 }}>
+          Closest swaps for {replacing.name}: also {replacing.primary.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' & ')}
+          {mine && location ? `, with what's at ${location.name}` : ''}.
+        </Text>
+      )}
       <FlatList
         data={results}
         keyExtractor={(e) => e.id}

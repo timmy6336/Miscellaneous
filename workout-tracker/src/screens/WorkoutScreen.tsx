@@ -298,6 +298,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
       <ExercisePicker
         visible={!!picker}
         title={picker?.mode === 'swap' ? 'Swap exercise' : 'Add exercise'}
+        replacing={picker?.mode === 'swap' ? byId.get(w.exercises.find((x) => x.id === picker.logId)?.exerciseId ?? '') ?? null : null}
         onClose={() => setPicker(null)}
         onPick={(ex) => {
           if (picker?.mode === 'swap') save(swapExercise(w, picker.logId, ex, ctx));
