@@ -2,12 +2,14 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { checkProduct, cleanBarcode, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { checkProduct, cleanBarcode, consistent, LookupError, lookupBarcode, macrosFor, Product } from '../foodfacts';
+import { parseNutritionLabel, productFromLabel } from '../nutritionLabel';
+import { ocrAvailable, photoText } from '../ocr';
 import { frequentRecipes, ingredientEntry, MEALS, quickEntry, recipeEntry, recipeServingMacros } from '../log';
 import { currentBatch } from '../recipes';
 import { useStore } from '../store';
-import { LogEntry, Meal, Recipe } from '../types';
+import { LogEntry, Meal, newId, Recipe } from '../types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { Button, Chip, Field, IconButton, Sheet } from './ui';
 import { Cover, Segmented } from './visual';
@@ -76,6 +78,46 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
     setAmountMode(p.servingG ? 'serving' : 'grams');
     setAmount(p.servingG ? '1' : '100');
   };
+  // Nutrition label photo → editable values → a saved food.
+  type Draft = { barcode: string | null; brand: string | null; name: string; basis: 'serving' | '100'; size: string; servingLabel: string | null; unit: 'g' | 'ml'; kcal: string; protein: string; carbs: string; fat: string; found: number };
+  const [label, setLabel] = useState<Draft | null>(null);
+  const [reading, setReading] = useState(false);
+  const readLabel = (from?: { barcode: string | null; name?: string; brand?: string | null }) => {
+    const go = async (source: 'camera' | 'library') => {
+      try {
+        setReading(true);
+        const text = await photoText(source);
+        if (text == null) return;
+        const r = parseNutritionLabel(text);
+        const s = (v: number | null) => (v == null ? '' : String(Math.round(v * 10) / 10));
+        setFixing(null);
+        setLookup({ state: 'idle' });
+        setLabel({
+          barcode: from?.barcode ?? null,
+          brand: from?.brand ?? null,
+          name: from?.name ?? '',
+          basis: r.basis,
+          size: s(r.servingG),
+          servingLabel: r.servingLabel,
+          unit: r.unit,
+          kcal: s(r.kcal),
+          protein: s(r.protein),
+          carbs: s(r.carbs),
+          fat: s(r.fat),
+          found: r.found,
+        });
+      } catch (e) {
+        Alert.alert('Couldn’t read the photo', String((e as Error)?.message ?? e));
+      } finally {
+        setReading(false);
+      }
+    };
+    Alert.alert('Photo of the nutrition label', 'Get the whole table in, flat and in good light. You can crop to it after.', [
+      { text: 'Take a photo', onPress: () => go('camera') },
+      { text: 'Choose from gallery', onPress: () => go('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
   const [meal, setMeal] = useState<Meal>(initialMeal);
   const [mode, setMode] = useState<Mode>('recipe');
   const [query, setQuery] = useState('');
@@ -116,6 +158,98 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
     </View>
   );
 
+  if (label) {
+    const val = (x: string) => {
+      const v = parseFloat(x.replace(',', '.'));
+      return Number.isFinite(v) && v >= 0 ? v : null;
+    };
+    const size = val(label.size);
+    const v = { kcal: val(label.kcal), protein: val(label.protein), carbs: val(label.carbs), fat: val(label.fat) };
+    const macros = { kcal: v.kcal ?? (v.protein ?? 0) * 4 + (v.carbs ?? 0) * 4 + (v.fat ?? 0) * 9, protein: v.protein ?? 0, carbs: v.carbs ?? 0, fat: v.fat ?? 0 };
+    const needsSize = label.basis === 'serving';
+    const ok = macros.kcal > 0 && (!needsSize || (size != null && size > 0));
+    const offBy = v.kcal != null && (v.protein ?? 0) + (v.carbs ?? 0) + (v.fat ?? 0) > 0 && !consistent(macros);
+    const u = label.unit;
+    return (
+      <View>
+        <View style={styles.pickedRow}>
+          <View style={[styles.scanIcon, { backgroundColor: t.accentSoft }]}>
+            <Ionicons name="document-text-outline" size={26} color={t.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontSize: 17, fontWeight: '700' }}>Check the numbers</Text>
+            <Text style={{ color: t.muted, fontSize: 13 }}>
+              {label.found === 0
+                ? 'Couldn’t find nutrition numbers in that photo. Type them in, or retake it closer, flat and well lit.'
+                : label.found < 4
+                  ? `Read ${label.found} of 4 values from your photo. Fill in the rest and fix anything that looks off.`
+                  : 'Read from your photo. Fix anything that looks off.'}
+            </Text>
+          </View>
+          <IconButton t={t} icon="close" label="Cancel" onPress={() => setLabel(null)} />
+        </View>
+        <Field t={t} label="Name" value={label.name} onChangeText={(x) => setLabel({ ...label, name: x })} placeholder="e.g. Oat granola bar" />
+        <Text style={{ color: t.muted, fontSize: 12.5, fontWeight: '600', marginBottom: 6 }}>The label's numbers are</Text>
+        <View style={[styles.meals, { marginBottom: 10 }]}>
+          <Chip t={t} label="Per serving" on={label.basis === 'serving'} onPress={() => setLabel({ ...label, basis: 'serving' })} />
+          <Chip t={t} label={`Per 100 ${u}`} on={label.basis === '100'} onPress={() => setLabel({ ...label, basis: '100' })} />
+          <Chip t={t} label="g" on={u === 'g'} onPress={() => setLabel({ ...label, unit: 'g' })} />
+          <Chip t={t} label="ml" on={u === 'ml'} onPress={() => setLabel({ ...label, unit: 'ml' })} />
+        </View>
+        <Field
+          t={t}
+          label={`Serving size (${u})${needsSize ? '' : ' · optional'}`}
+          value={label.size}
+          onChangeText={(x) => setLabel({ ...label, size: x })}
+          keyboardType="decimal-pad"
+          placeholder={needsSize ? 'From “Serving size … (55g)”' : 'e.g. 30'}
+        />
+        {label.servingLabel ? <Text style={{ color: t.muted, fontSize: 12.5, marginTop: -6, marginBottom: 10 }}>Label says: {label.servingLabel}</Text> : null}
+        <View style={styles.quickRow}>
+          {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
+            <View key={k} style={{ flex: 1 }}>
+              <Field
+                t={t}
+                label={k === 'kcal' ? 'kcal' : `${k[0].toUpperCase()}${k.slice(1)} g`}
+                value={label[k]}
+                onChangeText={(x) => setLabel({ ...label, [k]: x })}
+                keyboardType="decimal-pad"
+                placeholder={k === 'kcal' && !label.kcal && macros.kcal ? String(r1(macros.kcal)) : '?'}
+              />
+            </View>
+          ))}
+        </View>
+        {offBy && (
+          <View style={[styles.warnBox, { backgroundColor: t.accentSoft }]}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Ionicons name="warning-outline" size={18} color={t.accent} />
+              <Text style={{ color: t.text, flex: 1, fontSize: 13, lineHeight: 18 }}>
+                These don’t quite add up: the macros come to about {r1(macros.protein * 4 + macros.carbs * 4 + macros.fat * 9)} kcal, not {r1(macros.kcal)}. Worth a second look (a “g” can read as a 9).
+              </Text>
+            </View>
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          <Button t={t} kind="ghost" icon="camera-outline" label="Retake" onPress={() => readLabel({ barcode: label.barcode, name: label.name, brand: label.brand })} style={{ flex: 1 }} />
+          <Button
+            t={t}
+            icon="checkmark"
+            label="Save & continue"
+            disabled={!ok}
+            style={{ flex: 2 }}
+            onPress={() => {
+              const p = productFromLabel({ id: newId(), name: label.name, brand: label.brand, barcode: label.barcode, basis: label.basis, servingG: size && size > 0 ? size : null, servingLabel: label.servingLabel, unit: u, values: macros });
+              rememberFood(p);
+              setLabel(null);
+              choose(p);
+            }}
+          />
+        </View>
+        <Text style={{ color: t.faint, fontSize: 12, marginTop: 10 }}>Saved to your foods so you can log it again without a photo.</Text>
+      </View>
+    );
+  }
+
   if (product) {
     const n = parseFloat(amount.replace(',', '.'));
     const grams = Number.isFinite(n) && n > 0 ? (amountMode === 'serving' ? n * (product.servingG ?? 100) : n) : 0;
@@ -125,7 +259,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
       <View>
         <View style={styles.pickedRow}>
           <View style={[styles.scanIcon, { backgroundColor: t.accentSoft }]}>
-            <Ionicons name="barcode-outline" size={26} color={t.accent} />
+            <Ionicons name={product.barcode.startsWith('label-') ? 'document-text-outline' : 'barcode-outline'} size={26} color={t.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontSize: 17, fontWeight: '700' }} numberOfLines={2}>
@@ -161,6 +295,12 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
                     </View>
                   ))}
                 </View>
+                {ocrAvailable && (
+                  <Pressable onPress={() => readLabel({ barcode: product.barcode, name: product.name, brand: product.brand })} style={styles.editLink}>
+                    <Ionicons name="camera-outline" size={15} color={t.accent} />
+                    <Text style={{ color: t.accent, fontWeight: '600', fontSize: 13 }}>Or read them from a photo of the label</Text>
+                  </Pressable>
+                )}
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <Button t={t} kind="ghost" label="Cancel" onPress={() => setFixing(null)} style={{ flex: 1 }} />
                   <Button
@@ -214,7 +354,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
               >
                 <Ionicons name="create-outline" size={15} color={t.accent} />
                 <Text style={{ color: t.accent, fontWeight: '600', fontSize: 13 }}>
-                  {product.edited ? `Your corrected values ${label} · edit` : `Numbers wrong? Enter them from the label`}
+                  {product.barcode.startsWith('label-') ? `From your label photo, ${label} · edit` : product.edited ? `Your corrected values ${label} · edit` : `Numbers wrong? Enter them from the label`}
                 </Text>
               </Pressable>
             </>
@@ -346,6 +486,9 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
       {mode === 'scan' && (
         <View>
           <Button t={t} icon="scan-outline" label="Scan a barcode" onPress={() => setScanning(true)} />
+          {ocrAvailable && (
+            <Button t={t} kind="secondary" icon="camera-outline" label={reading ? 'Reading the label…' : 'Photo of the nutrition label'} disabled={reading} onPress={() => readLabel()} style={{ marginTop: 8 }} />
+          )}
           <View style={[styles.search, { backgroundColor: t.inputBg, marginTop: 10 }]}>
             <Ionicons name="keypad-outline" size={18} color={t.faint} />
             <TextInput
@@ -369,15 +512,17 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
           {lookup.state === 'missing' && (
             <View style={{ marginTop: 12 }}>
               <Text style={{ color: t.text }}>Barcode {lookup.code} isn't in the Open Food Facts database yet.</Text>
+              {ocrAvailable && <Button t={t} kind="secondary" icon="camera-outline" label="Take a photo of its nutrition label" onPress={() => readLabel({ barcode: lookup.code })} style={{ marginTop: 8 }} />}
+              {ocrAvailable && <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 4 }}>It’s saved with this barcode, so next time the scan just works.</Text>}
               <Button t={t} kind="ghost" icon="flash-outline" label="Enter it from the label instead" onPress={() => (setLookup({ state: 'idle' }), setMode('quick'))} />
             </View>
           )}
           {foods.length > 0 && (
             <View style={{ marginTop: 14 }}>
-              <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>RECENTLY SCANNED</Text>
+              <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>YOUR FOODS</Text>
               {foods.slice(0, 8).map((f) => (
                 <Pressable key={f.barcode} onPress={() => choose(f)} style={({ pressed }) => [styles.recipeRow, { opacity: pressed ? 0.6 : 1, borderColor: t.border }]}>
-                  <Ionicons name="barcode-outline" size={22} color={t.muted} />
+                  <Ionicons name={f.barcode.startsWith('label-') ? 'document-text-outline' : 'barcode-outline'} size={22} color={t.muted} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={1}>
                       {f.name}
@@ -391,7 +536,7 @@ function Body({ date, initialMeal, fixedRecipe, onDone }: { date: string; initia
               ))}
             </View>
           )}
-          <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>Nutrition from Open Food Facts, a free database anyone can add to. Needs an internet connection.</Text>
+          <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>Barcodes are looked up in Open Food Facts, a free database anyone can add to (needs internet). Label photos are read on your phone.</Text>
           <BarcodeScanner visible={scanning} onClose={() => setScanning(false)} onScanned={find} />
         </View>
       )}
