@@ -53,9 +53,10 @@ export function todaySession(o: {
     return { routine: r, title: pick.name, minutes: Math.min(o.minutes, routineMinutes(r, profile.goal, o.byId)), warmMin: p.warmMin, coolMin: p.coolMin, asked: o.minutes, source: 'routine', rec, full };
   }
   const minutes = o.minutes || (starter ? stage!.minutes : 45);
-  const p = sessionPlan(minutes, profile.goal);
+  const sup = !starter && settings.supersets !== false && minutes <= 45;
+  const p = sessionPlan(minutes, profile.goal, sup);
   const g = generateWorkout(
-    { count: p.count, focus: starter ? 'full' : 'auto', location: o.location, goal: profile.goal, experience: profile.experience, seed: o.seed ?? 1, sets: starter ? stage!.sets : p.sets, restSec: p.restSec, mixUpDays: settings.mixUpDays },
+    { count: p.count, focus: starter ? 'full' : 'auto', location: o.location, goal: profile.goal, experience: profile.experience, seed: o.seed ?? 1, sets: starter ? stage!.sets : p.sets, restSec: p.restSec, mixUpDays: settings.mixUpDays, supersets: sup },
     { library: o.library, byId: o.byId, workouts: o.workouts, routines: o.routines, today, now: o.now, activities: o.activities },
   );
   const title = starter ? `Starter week ${stage!.week}` : g.title;

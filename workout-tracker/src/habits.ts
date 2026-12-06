@@ -24,14 +24,16 @@ const setMinutes = (restSec: number) => (45 + restSec * 0.85) / 60;
  * How to spend `minutes`: a short warm-up and cool-down, and as many exercises
  * as fit in between. Short sessions use fewer sets and shorter rests.
  */
-export function sessionPlan(minutes: number, goal: Goal): SessionPlan {
+export function sessionPlan(minutes: number, goal: Goal, supersets = false): SessionPlan {
   const g = GOALS[goal];
   const warmMin = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : 6;
   const coolMin = minutes <= 10 ? 2 : minutes <= 20 ? 3 : minutes <= 30 ? 4 : 6;
   const liftMin = Math.max(4, minutes - warmMin - coolMin);
   const sets = minutes <= 20 ? 2 : minutes <= 45 ? Math.min(g.sets, 3) : g.sets;
   const restSec = minutes <= 10 ? Math.min(g.rest, 45) : minutes <= 20 ? Math.min(g.rest, 60) : minutes <= 30 ? Math.min(g.rest, 90) : minutes <= 45 ? Math.min(g.rest, 120) : g.rest;
-  const count = clamp(Math.round(liftMin / (sets * setMinutes(restSec))), 2, 8);
+  // Supersets: two exercises share each rest, so more fit in the same time.
+  const perExercise = supersets ? (45 + 8 + (restSec * 0.85) / 2) / 60 : setMinutes(restSec);
+  const count = clamp(Math.round(liftMin / (sets * perExercise)), 2, 8);
   return { minutes, warmMin, coolMin, liftMin, sets, restSec, count };
 }
 

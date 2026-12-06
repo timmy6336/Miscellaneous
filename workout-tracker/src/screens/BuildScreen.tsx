@@ -8,7 +8,7 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { Button, Chip, Field, IconButton, Sheet, Stepper } from '../components/ui';
 import { substitutes } from '../equipment';
 import { MUSCLE_LABEL } from '../exercises';
-import { FOCUS, generateWorkout, Generated, toRoutine } from '../generator';
+import { FOCUS, generateWorkout, Generated, liftMinutes, toRoutine } from '../generator';
 import { useStore } from '../store';
 import { formatDuration, warmupFor } from '../stretching';
 import { GOALS, schemeFor } from '../training';
@@ -28,13 +28,14 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
   const focus = settings.genFocus;
 
   const gen = useMemo(
-    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed, mixUpDays: settings.mixUpDays }, { library, byId, workouts, routines, today, now: Date.now(), activities }),
-    [count, focus, location, profile.goal, profile.experience, seed, settings.mixUpDays, library, byId, workouts, routines, today, activities],
+    () => generateWorkout({ count, focus, location, goal: profile.goal, experience: profile.experience, seed, mixUpDays: settings.mixUpDays, supersets: settings.supersets !== false }, { library, byId, workouts, routines, today, now: Date.now(), activities }),
+    [count, focus, location, profile.goal, profile.experience, seed, settings.mixUpDays, settings.supersets, library, byId, workouts, routines, today, activities],
   );
   // Manual swaps/removals apply on top of the generated list until the options change.
-  const key = `${count}|${focus}|${location?.id}|${seed}`;
+  const key = `${count}|${focus}|${location?.id}|${seed}|${settings.supersets}`;
   const list = edits?.base === key ? edits.list : gen.exercises;
-  const setList = (l: Generated['exercises']) => setEdits({ base: key, list: l });
+  // A superset with only one exercise left isn't a superset.
+  const setList = (l: Generated['exercises']) => setEdits({ base: key, list: l.map((x) => (x.group && l.filter((y) => y.group === x.group).length < 2 ? { ...x, group: null } : x)) });
   const g = GOALS[profile.goal];
   const routine = (): Routine => toRoutine({ ...gen, exercises: list }, name.trim() || gen.title);
   // Warm-up for exactly this list (updates as you shuffle, swap or remove).
@@ -46,7 +47,7 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
     const used = new Set(list.map((x) => x.exercise.id));
     const next = substitutes(cur, library, location, 8).find((x) => !used.has(x.id));
     if (!next) return Alert.alert('No other options', `Nothing else here works ${cur.primary.map((m) => MUSCLE_LABEL[m]).join(' & ')} like that.`);
-    setList(list.map((x, j) => (j === i ? { exercise: next, sets: x.sets, why: x.why } : x)));
+    setList(list.map((x, j) => (j === i ? { exercise: next, sets: x.sets, why: x.why, group: x.group } : x)));
   };
 
   return (
@@ -77,7 +78,7 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontWeight: '700' }}>Exercises</Text>
             <Text style={{ color: t.muted, fontSize: 12.5 }}>
-              {g.sets} sets each · about {gen.minutes} min
+              {list[0]?.sets ?? g.sets} sets each · about {Math.round(5 + liftMinutes(list, gen.restSec ?? g.rest))} min{list.some((x) => x.group) ? ' with supersets' : ''}
             </Text>
           </View>
           <Stepper t={t} value={count} onChange={(genCount) => updateSettings({ genCount })} min={2} max={10} />
@@ -109,15 +110,23 @@ export function BuildScreen({ onBack, onStart, onEquipment, onOpenExercise }: { 
           </View>
           {list.map((x, i) => {
             const sch = schemeFor(null, x.exercise, profile.goal);
+            const paired = !!x.group && list[i - 1]?.group === x.group;
             return (
-              <View key={x.exercise.id + i} style={[styles.ex, { borderColor: t.border }]}>
-                <Text style={{ color: t.faint, fontWeight: '800', width: 18 }}>{i + 1}</Text>
+              <View key={x.exercise.id + i} style={[styles.ex, { borderColor: t.border }, paired && { borderTopWidth: 0, paddingTop: 2 }]}>
+                {x.group ? (
+                  <View style={[styles.badge, { backgroundColor: t.energySoft }]}>
+                    <Text style={{ color: t.energy, fontWeight: '800', fontSize: 12 }}>{x.group}</Text>
+                  </View>
+                ) : (
+                  <Text style={{ color: t.faint, fontWeight: '800', width: 18 }}>{i + 1}</Text>
+                )}
                 <Pressable style={{ flex: 1 }} onPress={() => onOpenExercise(x.exercise.id)}>
                   <Text style={{ color: t.text, fontWeight: '700', fontSize: 15 }}>{x.exercise.name}</Text>
                   <Text style={{ color: t.muted, fontSize: 12.5 }}>
                     {x.sets} × {sch.repMin}–{sch.repMax} · {x.exercise.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}
                   </Text>
                   <Text style={{ color: t.accent, fontSize: 12 }}>{x.why}</Text>
+                  {x.group && !paired && <Text style={{ color: t.energy, fontSize: 12, fontWeight: '600' }}>Superset {x.group}: do one set of each, then rest</Text>}
                 </Pressable>
                 <IconButton t={t} icon="swap-horizontal" size={20} label={`Swap ${x.exercise.name}`} color={t.accent} onPress={() => swap(i)} />
                 <IconButton t={t} icon="close" size={18} label={`Remove ${x.exercise.name}`} onPress={() => setList(list.filter((_, j) => j !== i))} />
@@ -180,6 +189,7 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', gap: 8, borderRadius: 12, padding: 10, marginTop: 12 },
   card: { borderRadius: 20, padding: 16, marginTop: 14 },
   shuffle: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7 },
+  badge: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   ex: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingTop: 12 },
   warm: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12, marginTop: 14 },

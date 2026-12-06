@@ -207,6 +207,17 @@ export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => voi
             ))}
           </View>
         )}
+        <View style={[styles.row, { marginTop: 14 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>Supersets</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>
+              {settings.supersets !== false
+                ? 'Built workouts pair moves that don’t compete (push with pull, legs with upper body), resting after each pair. More gets done in a short session.'
+                : 'Off: one exercise at a time, resting after every set.'}
+            </Text>
+          </View>
+          <Switch value={settings.supersets !== false} onValueChange={(supersets) => updateSettings({ supersets })} trackColor={{ true: t.accent }} />
+        </View>
       </Card>
 
       <Card t={t} title="Where you train" icon="location-outline">

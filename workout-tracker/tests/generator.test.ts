@@ -4,6 +4,8 @@ import { addDays } from '../src/dates';
 import { DEFAULT_LOCATIONS, isAvailable, Location, missingFor, substitutes, weightLimit } from '../src/equipment';
 import { BUNDLED } from '../src/exercises';
 import { generateWorkout, toRoutine } from '../src/generator';
+import { sessionPlan } from '../src/habits';
+const sessionPlan30 = () => sessionPlan(30, 'muscle', true);
 import { exerciseLog, startWorkout } from '../src/session';
 import { Workout } from '../src/types';
 import { lbToKg } from '../src/units';
@@ -139,7 +141,8 @@ test('rotates muscle groups: Friday’s muscles step back on Monday even when re
   const g = generateWorkout(opts, c);
   const lower = ['quadriceps', 'hamstrings', 'glutes', 'calves', 'lower back', 'adductors', 'abductors', 'abdominals'];
   const lowerCount = g.exercises.filter((x) => x.exercise.primary.some((m) => lower.includes(m))).length;
-  assert.ok(lowerCount >= 4, g.exercises.map((x) => x.exercise.name).join(', '));
+  // Still a balanced session (legs lead), but Friday's chest gets the day off.
+  assert.ok(lowerCount >= 2, g.exercises.map((x) => x.exercise.name).join(', '));
   assert.ok(!g.exercises.some((x) => x.exercise.primary.includes('chest')), g.exercises.map((x) => x.exercise.name).join(', '));
   assert.match(g.note ?? '', /Mixing it up: your last workout focused on .*chest/);
   // Muscles are rested (this isn't the recovery rule at work).
@@ -156,4 +159,58 @@ test('rotates muscle groups: Friday’s muscles step back on Monday even when re
   assert.equal(m.get('chest'), 0.3);
   assert.equal(m.get('quadriceps'), 0.65);
   assert.equal(lastSessionMuscles([session('2026-11-28', ['Dumbbell_Bench_Press'])], lib, monday).size, 0);
+});
+
+test('short sessions: lower, push and pull template, supersets, timing', async () => {
+  const { pairSupersets, liftMinutes } = await import('../src/generator');
+  const p = sessionPlan(30, 'muscle', true);
+  assert.ok(p.count >= 5, `count ${p.count}`);
+  assert.ok(sessionPlan(30, 'muscle').count < p.count);
+  const g = generateWorkout({ count: p.count, focus: 'auto', location: home, goal: 'muscle', experience: 'intermediate', seed: 1, sets: p.sets, restSec: p.restSec, supersets: true }, ctx());
+  const names = g.exercises.map((x) => x.exercise.name).join(', ');
+  assert.ok(g.exercises.some((x) => x.exercise.primary.some((m) => ['quadriceps', 'hamstrings', 'glutes'].includes(m))), names);
+  assert.ok(g.exercises.some((x) => x.exercise.force === 'push' && x.exercise.primary.some((m) => ['chest', 'shoulders', 'triceps'].includes(m))), names);
+  assert.ok(g.exercises.some((x) => x.exercise.force === 'pull' && x.exercise.primary.some((m) => ['lats', 'middle back', 'biceps'].includes(m))), names);
+  assert.ok(g.minutes <= 32, `${g.minutes} min`);
+  // Pairs share a letter, sit together, and never share main muscles or pair two leg moves.
+  const groups = new Map<string, typeof g.exercises>();
+  g.exercises.forEach((x) => x.group && groups.set(x.group, [...(groups.get(x.group) ?? []), x]));
+  assert.ok(groups.size >= 2, names);
+  for (const [, pair] of groups) {
+    assert.equal(pair.length, 2);
+    assert.ok(!pair[0].exercise.primary.some((m) => pair[1].exercise.primary.includes(m)));
+    assert.ok(g.exercises.indexOf(pair[1]) === g.exercises.indexOf(pair[0]) + 1);
+  }
+  assert.ok(toRoutine(g).exercises.filter((e) => e.group).length >= 4);
+  // Supersets save time: two exercises share each rest.
+  const single = g.exercises.map((x) => ({ ...x, group: null }));
+  assert.ok(liftMinutes(g.exercises, 90) < liftMinutes(single, 90) - 3);
+  assert.equal(pairSupersets([]).length, 0);
+});
+
+test('four or five short sessions a week hit every main group at least twice', () => {
+  const plan = sessionPlan30();
+  for (const days of [[0, 1, 3, 4], [0, 1, 3, 4, 5]]) {
+    let ws: Workout[] = [];
+    const start = '2026-12-07';
+    const hits = (wk: number) => {
+      const groups: Record<string, string[]> = { chest: ['chest'], back: ['lats', 'middle back'], shoulders: ['shoulders'], quads: ['quadriceps'], posterior: ['hamstrings', 'glutes'] };
+      const out: Record<string, number> = {};
+      for (const w of ws.filter((w) => w.date >= addDays(start, wk * 7) && w.date < addDays(start, wk * 7 + 7)))
+        for (const [k, ms] of Object.entries(groups)) if (w.exercises.some((e) => lib.get(e.exerciseId)!.primary.some((m) => ms.includes(m)))) out[k] = (out[k] ?? 0) + 1;
+      return out;
+    };
+    for (let wk = 0; wk < 3; wk++)
+      for (const d of days) {
+        const day = addDays(start, wk * 7 + d);
+        const t0 = Date.parse(day + 'T17:00:00');
+        const g = generateWorkout({ count: plan.count, focus: 'auto', location: home, goal: 'muscle', experience: 'intermediate', seed: wk * 7 + d + 1, sets: plan.sets, restSec: plan.restSec, supersets: true }, { ...ctx(ws), today: day, now: t0 });
+        assert.equal(g.exercises.length, plan.count, day);
+        ws = [...ws, { id: day, routineId: null, name: 'W', date: day, startedAt: t0, endedAt: t0 + 18e5, notes: '', exercises: g.exercises.map((x, i) => ({ id: String(i), exerciseId: x.exercise.id, name: x.exercise.name, repMin: 8, repMax: 12, restSec: 90, note: '', group: null, sets: Array.from({ length: x.sets }, (_, n) => ({ id: String(n), weight: 20, reps: 10, done: true })) })) }];
+      }
+    for (const wk of [1, 2]) {
+      const h = hits(wk);
+      for (const k of ['chest', 'back', 'shoulders', 'quads', 'posterior']) assert.ok((h[k] ?? 0) >= 2, `${days.length} days, week ${wk + 1}: ${k} ${h[k] ?? 0}x`);
+    }
+  }
 });

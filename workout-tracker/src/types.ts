@@ -174,6 +174,8 @@ export type Settings = {
   youtubeKey?: string;
   /** Built workouts avoid exercises done in this many past days (0 = off). */
   mixUpDays: number;
+  /** Built workouts pair non-competing exercises as supersets (fits more into short sessions). */
+  supersets: boolean;
   /** First-run questions answered. */
   onboarded: boolean;
   /** Minutes you usually have ("Train now"); 0 = a routine's full length. */
