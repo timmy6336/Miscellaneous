@@ -6,8 +6,8 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { openDemo } from '../components/ExerciseVideo';
-import { Button, IconButton } from '../components/ui';
+import { ExerciseVideo } from '../components/ExerciseVideo';
+import { Button, IconButton, Sheet } from '../components/ui';
 import { Ring } from '../components/visual';
 import { imageUrls, MUSCLE_LABEL } from '../exercises';
 import { useStore } from '../store';
@@ -45,6 +45,7 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
   const [now, setNow] = useState(Date.now());
   const [done, setDone] = useState(false);
   const [frame, setFrame] = useState(0);
+  const [watching, setWatching] = useState(false);
   const skipped = useRef(new Set<number>());
   const started = useRef(Date.now());
   const saved = useRef(false);
@@ -170,7 +171,7 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
             onPress={() => {
               // Pause while you watch.
               if (pausedLeft == null) setPausedLeft(left);
-              openDemo(ex, settings.videos?.[ex.id] ?? null);
+              setWatching(true);
             }}
             style={styles.watch}
             hitSlop={6}
@@ -203,6 +204,12 @@ export function StretchPlayer({ items, name, kind, workoutId, onClose }: { items
         )}
         {nextItem && <Text style={{ color: t.muted, marginTop: 12 }}>Next: {nextItem.name}</Text>}
       </ScrollView>
+      {ex && (
+        <Sheet t={t} visible={watching} onClose={() => setWatching(false)} title={ex.name}>
+          {watching && <ExerciseVideo exercise={ex} flat />}
+          <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 10 }}>The timer is paused. Close this and tap play when you’re ready.</Text>
+        </Sheet>
+      )}
 
       <View style={[styles.controls, { paddingBottom: insets.bottom + 14, borderColor: t.border }]}>
         <Pressable onPress={() => goTo(Math.max(0, steps.findIndex((s) => s.item === Math.max(0, step.item - 1))))} style={[styles.ctrl, { backgroundColor: t.inputBg }]} accessibilityRole="button" accessibilityLabel="Previous stretch">

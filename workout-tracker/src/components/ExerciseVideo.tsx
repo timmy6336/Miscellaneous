@@ -12,7 +12,7 @@ import { demoSearchUrl, youtubeId, youtubeStart } from '../data/formGuide';
 import { useStore } from '../store';
 import { shadow } from '../theme';
 import { Exercise } from '../types';
-import { findVideos, FoundVideo, savedVideos, YouTubeError } from '../youtube';
+import { FoundVideo, videosFor, YouTubeError } from '../youtube';
 import { Button, Sheet } from './ui';
 
 const APP_ORIGIN = 'https://replog.app';
@@ -21,7 +21,7 @@ const playerHtml = (src: string) =>
 
 export const openDemo = (e: Exercise, pinned?: string | null) => WebBrowser.openBrowserAsync(pinned || demoSearchUrl(e)).catch(() => {});
 
-export function ExerciseVideo({ exercise: e }: { exercise: Exercise }) {
+export function ExerciseVideo({ exercise: e, flat }: { exercise: Exercise; /** Inside a sheet: no card or title. */ flat?: boolean }) {
   const { t, settings, updateSettings } = useStore();
   const pinned = settings.videos?.[e.id] ?? null;
   const id = pinned ? youtubeId(pinned) : null;
@@ -54,12 +54,9 @@ export function ExerciseVideo({ exercise: e }: { exercise: Exercise }) {
     setFindError(null);
     if (pinned) return;
     (async () => {
-      const saved = await savedVideos(e.id);
-      if (saved) return live && setFound(saved);
-      if (!key) return;
-      setFinding(true);
+      setFinding(!!key);
       try {
-        const v = await findVideos(e, key);
+        const v = await videosFor(e, key);
         if (live) setFound(v);
       } catch (err) {
         if (live) setFindError(err instanceof YouTubeError ? err.message : 'Couldn’t reach YouTube.');
@@ -78,9 +75,9 @@ export function ExerciseVideo({ exercise: e }: { exercise: Exercise }) {
   const embed = playId ? `https://www.youtube-nocookie.com/embed/${playId}?playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent(APP_ORIGIN)}${start ? `&start=${start}` : ''}` : null;
 
   return (
-    <View style={[styles.card, { backgroundColor: t.card }, shadow(t)]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
-        <Text style={{ color: t.text, fontSize: 17, fontWeight: '800', flex: 1 }}>Watch it done</Text>
+    <View style={flat ? null : [styles.card, { backgroundColor: t.card }, shadow(t)]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: pinned || !flat ? 10 : 0 }}>
+        {!flat ? <Text style={{ color: t.text, fontSize: 17, fontWeight: '800', flex: 1 }}>Watch it done</Text> : <View style={{ flex: 1 }} />}
         {pinned && (
           <Pressable onPress={() => Alert.alert('Remove your video?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => save(null) }])} hitSlop={8} accessibilityRole="button">
             <Text style={{ color: t.muted, fontSize: 13 }}>Remove</Text>

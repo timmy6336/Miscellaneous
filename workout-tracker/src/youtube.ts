@@ -8,10 +8,20 @@ import { demoQuery } from './data/formGuide';
 import { Exercise } from './types';
 
 export type FoundVideo = { id: string; title: string; channel: string };
-type Found = { videos: FoundVideo[]; at: number };
+type Found = { videos: FoundVideo[]; at: number; used?: number };
 
 const CACHE_KEY = 'replog/auto-videos/v1';
+/** Search again after this long (videos get removed or better ones appear). */
+export const REFRESH_DAYS = 60;
+/** Forget exercises you haven't opened in this long, and keep at most this many. */
+export const FORGET_DAYS = 120;
+export const MAX_SAVED = 300;
+/** Results kept per exercise. */
+const KEEP = 5;
+const DAY_MS = 864e5;
+
 let cache: Record<string, Found> | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function load(): Promise<Record<string, Found>> {
   if (cache) return cache;
@@ -21,6 +31,26 @@ async function load(): Promise<Record<string, Found>> {
     cache = {};
   }
   return cache!;
+}
+
+/**
+ * Drops entries not opened in FORGET_DAYS, then the least recently opened
+ * beyond MAX_SAVED. Only video ids and titles are stored (well under 1 KB per
+ * exercise), never the videos themselves.
+ */
+export function prune(c: Record<string, Found>, now = Date.now()): Record<string, Found> {
+  const live = Object.entries(c).filter(([, f]) => now - (f.used ?? f.at) < FORGET_DAYS * DAY_MS);
+  live.sort((a, b) => (b[1].used ?? b[1].at) - (a[1].used ?? a[1].at));
+  return Object.fromEntries(live.slice(0, MAX_SAVED));
+}
+
+function persist() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (!cache) return;
+    cache = prune(cache);
+    AsyncStorage.setItem(CACHE_KEY, JSON.stringify(cache)).catch(() => {});
+  }, 1500);
 }
 
 const decode = (s: string) =>
@@ -77,21 +107,31 @@ async function search(q: string, key: string, short: boolean): Promise<any> {
   return json;
 }
 
-/** Demo videos for an exercise: from the saved results, or one search. */
-export async function findVideos(e: Exercise, key: string, opts: { refresh?: boolean } = {}): Promise<FoundVideo[]> {
+/**
+ * Demo videos for an exercise: saved results if they're recent, otherwise one
+ * search (with a key). Old results are still used if there's no key or the
+ * search fails. Null when there's nothing to show.
+ */
+export async function videosFor(e: Exercise, key?: string | null, now = Date.now()): Promise<FoundVideo[] | null> {
   const c = await load();
-  if (!opts.refresh && c[e.id]?.videos.length) return c[e.id].videos;
-  const q = demoQuery(e);
-  let videos = parseSearch(await search(q, key, true), e.name);
-  if (videos.length < 2) videos = parseSearch(await search(q, key, false), e.name);
-  c[e.id] = { videos, at: Date.now() };
-  AsyncStorage.setItem(CACHE_KEY, JSON.stringify(c)).catch(() => {});
-  return videos;
-}
-
-/** Saved results without searching (null if never searched). */
-export async function savedVideos(id: string): Promise<FoundVideo[] | null> {
-  return (await load())[id]?.videos ?? null;
+  const entry = c[e.id];
+  if (entry) {
+    entry.used = now;
+    persist();
+  }
+  const fresh = entry && now - entry.at < REFRESH_DAYS * DAY_MS;
+  if (fresh || !key) return entry?.videos.length ? entry.videos : null;
+  try {
+    const q = demoQuery(e);
+    let videos = parseSearch(await search(q, key, true), e.name);
+    if (videos.length < 2) videos = parseSearch(await search(q, key, false), e.name);
+    c[e.id] = { videos: videos.slice(0, KEEP), at: now, used: now };
+    persist();
+    return videos.length ? c[e.id].videos : null;
+  } catch (err) {
+    if (entry?.videos.length) return entry.videos;
+    throw err;
+  }
 }
 
 /** Checks a key with one search (costs one of the day's ~100). */

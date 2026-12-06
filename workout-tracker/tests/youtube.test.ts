@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseSearch } from '../src/youtube';
+import { FORGET_DAYS, MAX_SAVED, parseSearch, prune } from '../src/youtube';
 
 const item = (id: string, title: string, channel = 'Coach', live = 'none') => ({ id: { kind: 'youtube#video', videoId: id }, snippet: { title, channelTitle: channel, liveBroadcastContent: live } });
 
@@ -23,4 +23,21 @@ test('videos naming the exercise come first, YouTube order breaks ties', () => {
 test('empty or odd replies give no videos', () => {
   assert.deepEqual(parseSearch(null, 'Squat'), []);
   assert.deepEqual(parseSearch({ items: 'x' }, 'Squat'), []);
+});
+
+test('saved results are pruned: unused ones forgotten, total capped', () => {
+  const now = Date.parse('2026-12-06T12:00:00Z');
+  const day = 864e5;
+  const v = [{ id: 'aaaaaaaaaaa', title: 't', channel: 'c' }];
+  const c: Record<string, any> = {
+    recent: { videos: v, at: now - 200 * day, used: now - day },
+    old: { videos: v, at: now - 200 * day, used: now - (FORGET_DAYS + 1) * day },
+    never: { videos: v, at: now - (FORGET_DAYS + 5) * day },
+  };
+  assert.deepEqual(Object.keys(prune(c, now)), ['recent']);
+  const many: Record<string, any> = {};
+  for (let i = 0; i < MAX_SAVED + 50; i++) many[`e${i}`] = { videos: v, at: now - i * 1000 };
+  const kept = prune(many, now);
+  assert.equal(Object.keys(kept).length, MAX_SAVED);
+  assert.ok(kept.e0 && !kept[`e${MAX_SAVED + 10}`]);
 });
