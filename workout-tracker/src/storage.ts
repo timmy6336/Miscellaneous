@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = { themeMode: 'system', restTimer: true
   coach: true,
   mixUpDays: 14,
   supersets: true,
+  warmupSets: true,
   videos: {},
   onboarded: false,
   sessionMinutes: 30,

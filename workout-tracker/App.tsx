@@ -83,7 +83,7 @@ function Main() {
       ]);
       return;
     }
-    const w = { ...startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location }), plannedMin: opts.plannedMin ?? null, cooldownMin: opts.coolMin ?? null };
+    const w = { ...startWorkout(routine, byId, { workouts, goal: store.profile.goal, units: store.profile.units, today: store.today, location: store.location, warmups: store.settings.warmupSets !== false }), plannedMin: opts.plannedMin ?? null, cooldownMin: opts.coolMin ?? null };
     store.upsertWorkout(w);
     // Warm up for exactly these exercises first (a linked saved warm-up wins); closing it lands in the workout.
     const saved = routine?.warmupId && routine.warmupId !== 'none' ? store.stretches.find((s) => s.id === routine.warmupId) : null;

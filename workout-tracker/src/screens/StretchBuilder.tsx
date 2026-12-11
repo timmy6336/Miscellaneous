@@ -55,7 +55,7 @@ export function StretchBuilder({ params, onBack, onStart, onOpenExercise }: { pa
 
   const target = useMemo(() => {
     if (kind === 'pre') {
-      if (active && forActive) return { muscles: musclesOf(active.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length })), byId), label: active.name };
+      if (active && forActive) return { muscles: musclesOf(active.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => !s.warmup).length })), byId), label: active.name };
       const r = routines.find((x) => x.id === routineId);
       return r ? { muscles: musclesOf(r.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets })), byId), label: r.name } : { muscles: new Map<Muscle, number>(), label: 'General' };
     }

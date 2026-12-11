@@ -126,11 +126,59 @@ test('starting a routine pre-fills targets', async () => {
   assert.equal(w.name, 'Upper A');
   assert.equal(w.exercises.length, 4);
   assert.equal(w.endedAt, null);
-  const press = w.exercises[0];
+  const press = { ...w.exercises[0], sets: w.exercises[0].sets.filter((s) => !s.warmup) };
   assert.equal(press.sets.length, 3);
   assert.equal(lb(press.sets[0].weight), 45); // 10 reps = top of 6-10 for compounds -> heavier
   assert.equal(press.sets[0].reps, 6);
+  assert.ok(w.exercises[0].sets[0].warmup); // ramp sets come first
   assert.match(press.advice!, /Last time: 3 sets × 10, 10, 10 @ 40 lb/);
   assert.equal(w.exercises[1].sets[0].weight, null); // never done -> blank weight
   assert.match(w.exercises[1].advice!, /First time/);
+});
+
+test('warm-up sets ramp up to the working weight', async () => {
+  const { warmupSets } = await import('../src/training');
+  const shown = (r: { weight: number; reps: number }[]) => r.map((x) => `${lb(x.weight)}x${x.reps}`).join(' ');
+  // Heavy barbell squat: empty bar, then three ramp sets, all below 225 lb.
+  assert.equal(shown(warmupSets(lbToKg(225), lib.get('Barbell_Squat'), 'imperial')), '45x10 100x5 145x3 190x2');
+  // Moderate barbell lift: bar + two.
+  assert.equal(shown(warmupSets(lbToKg(135), lib.get('Barbell_Bench_Press_-_Medium_Grip'), 'imperial')), '45x10 70x5 100x3');
+  // Already warm from an earlier exercise: just the top ramp set.
+  assert.equal(shown(warmupSets(lbToKg(135), lib.get('Barbell_Bench_Press_-_Medium_Grip'), 'imperial', { warm: true })), '100x3');
+  // Close to the empty bar: nothing to ramp.
+  assert.equal(warmupSets(lbToKg(55), lib.get('Barbell_Squat'), 'imperial').length, 0);
+  // Dumbbells: one or two sets by weight; light ones get none.
+  assert.equal(shown(warmupSets(lbToKg(30), lib.get('Dumbbell_Bench_Press'), 'imperial')), '20x8');
+  assert.equal(shown(warmupSets(lbToKg(60), lib.get('Dumbbell_Bench_Press'), 'imperial')), '30x8 45x4');
+  assert.equal(warmupSets(lbToKg(15), lib.get('Dumbbell_Bench_Press'), 'imperial').length, 0);
+  // Isolation: one light set when cold, none once warm.
+  assert.equal(shown(warmupSets(lbToKg(25), lib.get('Dumbbell_Bicep_Curl'), 'imperial')), '15x10');
+  assert.equal(warmupSets(lbToKg(25), lib.get('Dumbbell_Bicep_Curl'), 'imperial', { warm: true }).length, 0);
+  // Metric rounding, bodyweight and unknown weight.
+  assert.ok(warmupSets(100, lib.get('Barbell_Squat'), 'metric').every((x) => x.weight % 2.5 === 0 && x.weight < 100));
+  assert.equal(warmupSets(null, lib.get('Barbell_Squat'), 'imperial').length, 0);
+  assert.equal(warmupSets(lbToKg(50), lib.get('Pushups'), 'imperial').length, 0);
+});
+
+test('starting a workout adds warm-up sets before the working sets', async () => {
+  const { startWorkout } = await import('../src/session');
+  const r = { id: 'r', name: 'Legs', notes: '', createdAt: 0, updatedAt: 0, exercises: ['Barbell_Squat', 'Romanian_Deadlift', 'Leg_Extensions'].map((id) => ({ id, exerciseId: id, name: id, sets: 3, repMin: 6, repMax: 10, restSec: 120, note: '', alternatives: [], group: null })) };
+  const history = [
+    workout(addDays(today, -5), 'Barbell_Squat', sets(225, [8, 8, 8])),
+    workout(addDays(today, -5), 'Romanian_Deadlift', sets(185, [8, 8, 8])),
+    workout(addDays(today, -5), 'Leg_Extensions', sets(100, [10, 10, 10])),
+  ];
+  const w = startWorkout(r, lib, { workouts: history, goal: 'muscle', units: 'imperial', today });
+  const [squat, rdl, ext] = w.exercises;
+  const warm = squat.sets.filter((s) => s.warmup);
+  assert.ok(warm.length >= 3, `${warm.length}`);
+  assert.deepEqual(squat.sets.map((s) => !!s.warmup), [...warm.map(() => true), false, false, false]);
+  assert.ok(warm.every((s) => s.weight! < squat.sets[warm.length].weight!));
+  assert.match(squat.advice!, /Warm up with the \d light W sets first/);
+  // Hamstrings/glutes already warm from squats: fewer ramp sets; leg extensions none.
+  assert.ok(rdl.sets.filter((s) => s.warmup).length < warm.length);
+  assert.equal(ext.sets.filter((s) => s.warmup).length, 0);
+  // Turned off.
+  const off = startWorkout(r, lib, { workouts: history, goal: 'muscle', units: 'imperial', today, warmups: false });
+  assert.ok(off.exercises.every((e) => e.sets.every((s) => !s.warmup)));
 });

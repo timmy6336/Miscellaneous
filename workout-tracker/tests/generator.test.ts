@@ -83,7 +83,7 @@ test('suggestions stop at your heaviest dumbbell', () => {
     id: 'c', routineId: null, name: 'Arms', date: addDays(today, -3), startedAt: now - 72 * 3600e3, endedAt: now - 71 * 3600e3, notes: '',
     exercises: [{ id: '1', exerciseId: 'Dumbbell_Floor_Press', name: 'Floor press', repMin: 6, repMax: 10, restSec: 90, note: '', group: null, sets: [1, 2, 3].map((n) => ({ id: String(n), weight: lbToKg(50), reps: 10, done: true })) }],
   };
-  const c = { workouts: [curls], goal: 'muscle' as const, units: 'imperial' as const, today };
+  const c = { workouts: [curls], goal: 'muscle' as const, units: 'imperial' as const, today, warmups: false };
   const free = exerciseLog(null, ex('Dumbbell_Floor_Press'), c);
   assert.equal(Math.round(free.sets[0].weight! / 0.45359237), 55);
   const capped = exerciseLog(null, ex('Dumbbell_Floor_Press'), { ...c, location: home });

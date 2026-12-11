@@ -241,6 +241,55 @@ export function suggest(history: Session[], ex: Exercise | undefined, scheme: Sc
 }
 
 // ---------------------------------------------------------------------------
+// Warm-up sets
+
+export type WarmupSet = { weight: number; reps: number };
+
+/**
+ * Lighter ramp-up sets before the working weight, so the first real set isn't
+ * a shock. More for heavy barbell lifts, fewer for dumbbells and machines,
+ * none for light weights or bodyweight. `warm` = the same muscles were
+ * already worked earlier in this session, so one feeler set (or none) is enough.
+ * Weights are rounded to what you can actually load, in kg.
+ */
+export function warmupSets(workKg: number | null, ex: Exercise | undefined, units: Units, opts: { warm?: boolean } = {}): WarmupSet[] {
+  if (!ex || workKg == null || workKg <= 0 || isBodyweight(ex)) return [];
+  const eq = ex.equipment;
+  const compound = ex.mechanic === 'compound';
+  const warm = !!opts.warm;
+  let plan: [number, number][] = []; // [fraction of working weight, reps]
+  let bar: number | null = null;
+  if (eq === 'barbell' && compound) {
+    bar = units === 'imperial' ? fromShown(45, units) : 20;
+    if (workKg <= bar * 1.3) return [];
+    plan = workKg < 60 ? [[0, 10], [0.6, 5]] : workKg < 100 ? [[0, 10], [0.5, 5], [0.75, 3]] : [[0, 10], [0.45, 5], [0.65, 3], [0.85, 2]];
+    // Already warm: just the top ramp set or two.
+    if (warm) plan = plan.slice(workKg >= 100 ? -2 : -1);
+  } else if (!compound) {
+    // Isolation moves: one light set, only if these muscles are still cold.
+    if (warm || workKg < 8) return [];
+    plan = [[0.5, 10]];
+  } else if (eq === 'dumbbell' || eq === 'kettlebells') {
+    if (workKg < 8) return [];
+    plan = workKg < 20 ? [[0.6, 8]] : [[0.5, 8], [0.75, 4]];
+    if (warm) plan = workKg < 20 ? [] : [[0.75, 3]];
+  } else {
+    // Machines, cables and anything else loaded.
+    if (workKg < 15) return [];
+    plan = workKg < 60 ? [[0.5, 8]] : [[0.5, 8], [0.75, 4]];
+    if (warm) plan = workKg < 60 ? [] : [[0.75, 3]];
+  }
+  const out: WarmupSet[] = [];
+  for (const [f, reps] of plan) {
+    const w = f === 0 && bar != null ? bar : Math.max(bar ?? 0, roundLoad(workKg * f, eq, units));
+    // Skip ramp sets that round up to the working weight or repeat the previous one.
+    if (w >= workKg - 0.01 || (out.length && w <= out[out.length - 1].weight + 0.01)) continue;
+    out.push({ weight: w, reps });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Muscle recovery
 
 /** Hours for fatigue from a set to fall by ~63%. Bigger muscles take longer. */

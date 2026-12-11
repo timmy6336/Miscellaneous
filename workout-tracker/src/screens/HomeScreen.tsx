@@ -105,7 +105,7 @@ export function HomeScreen({
           <Text style={styles.heroKicker}>IN PROGRESS</Text>
           <Text style={styles.heroTitle}>{active.name}</Text>
           <Text style={styles.heroSub}>
-            Started {Math.round((now - active.startedAt) / 60000)} min ago · {active.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0)} sets done
+            Started {Math.round((now - active.startedAt) / 60000)} min ago · {active.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length, 0)} sets done
           </Text>
           <View style={styles.heroBtn}>
             <Text style={{ color: t.energy, fontWeight: '800', fontSize: 16 }}>Resume</Text>

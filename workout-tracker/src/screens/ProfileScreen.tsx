@@ -218,6 +218,17 @@ export function ProfileScreen({ onEquipment, onScans }: { onEquipment: () => voi
           </View>
           <Switch value={settings.supersets !== false} onValueChange={(supersets) => updateSettings({ supersets })} trackColor={{ true: t.accent }} />
         </View>
+        <View style={[styles.row, { marginTop: 14 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontWeight: '600' }}>Warm-up sets</Text>
+            <Text style={{ color: t.muted, fontSize: 12.5 }}>
+              {settings.warmupSets !== false
+                ? 'Lighter ramp-up sets (marked W) before the working weight: more for heavy barbell lifts, fewer once a muscle is already warm. They don’t count towards progress.'
+                : 'Off: straight to the working sets.'}
+            </Text>
+          </View>
+          <Switch value={settings.warmupSets !== false} onValueChange={(warmupSets) => updateSettings({ warmupSets })} trackColor={{ true: t.accent }} />
+        </View>
       </Card>
 
       <Card t={t} title="Where you train" icon="location-outline">

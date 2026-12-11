@@ -106,7 +106,7 @@ export function musclesOf(list: { exerciseId: string; sets: number }[], byId: Ma
 
 /** Muscles a finished workout worked (done sets only). */
 export const workoutMuscles = (w: Workout, byId: Map<string, Exercise>) =>
-  musclesOf(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => s.done).length || e.sets.length })), byId);
+  musclesOf(w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => s.done && !s.warmup).length || e.sets.filter((s) => !s.warmup).length })), byId);
 
 const ORDER: Muscle[] = ['neck', 'shoulders', 'chest', 'traps', 'lats', 'middle back', 'triceps', 'biceps', 'forearms', 'abdominals', 'lower back', 'glutes', 'abductors', 'adductors', 'quadriceps', 'hamstrings', 'calves'];
 

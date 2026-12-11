@@ -38,7 +38,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
   const [vary, setVary] = useState<{ log: ExerciseLog; dir: 'easier' | 'harder' } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const rang = useRef(false);
-  const ctx = { workouts, goal: profile.goal, units: u, today, location };
+  const ctx = { workouts, goal: profile.goal, units: u, today, location, byId, warmups: settings.warmupSets !== false };
   const routine = routines.find((r) => r.id === w.routineId);
   // Worked out once per set of exercises, not on every timer tick.
   const exerciseKey = w.exercises.map((e) => `${e.exerciseId}:${e.sets.length}`).join(',');
@@ -73,7 +73,12 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
       // In a superset, rest only after the last exercise of the group.
       const groupMates = e.group ? w.exercises.filter((x) => x.group === e.group) : [];
       const isLastInGroup = !e.group || groupMates[groupMates.length - 1]?.id === e.id;
-      if (settings.restTimer && isLastInGroup) {
+      if (settings.restTimer && s.warmup) {
+        // Warm-ups only need a breather.
+        const sec = Math.min(60, Math.round(e.restSec / 2));
+        rang.current = false;
+        setRest({ endsAt: Date.now() + sec * 1000, total: sec, label: `${e.name} warm-up` });
+      } else if (settings.restTimer && isLastInGroup) {
         rang.current = false;
         setRest({ endsAt: Date.now() + e.restSec * 1000, total: e.restSec, label: e.name });
       }
@@ -81,8 +86,9 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
   };
 
   const elapsed = (now - w.startedAt) / 1000;
-  const doneSets = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
-  const totalSets = w.exercises.reduce((a, e) => a + e.sets.length, 0);
+  // Working sets only; warm-ups don't count.
+  const doneSets = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length, 0);
+  const totalSets = w.exercises.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0);
   const restLeft = rest ? Math.max(0, (rest.endsAt - now) / 1000) : 0;
 
   const discard = () =>
@@ -212,7 +218,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
                 <SetRow
                   key={s.id}
                   t={t}
-                  n={n + 1}
+                  n={s.warmup ? n + 1 : e.sets.slice(0, n + 1).filter((x) => !x.warmup).length}
                   s={s}
                   bw={bw}
                   units={u}
@@ -224,7 +230,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
               <Pressable
                 onPress={() =>
                   updateLog(e.id, (x) => {
-                    const last = x.sets[x.sets.length - 1];
+                    const last = [...x.sets].reverse().find((y) => !y.warmup) ?? x.sets[x.sets.length - 1];
                     return { ...x, sets: [...x.sets, { id: newId(), weight: last?.weight ?? null, reps: last?.reps ?? x.repMin, done: false }] };
                   })
                 }
@@ -233,7 +239,7 @@ export function WorkoutScreen({ workout: w, onClose, onOpenExercise, onStretch, 
                 <Ionicons name="add" size={18} color={t.accent} />
                 <Text style={{ color: t.accent, fontWeight: '700' }}>Add set</Text>
               </Pressable>
-              {settings.coach && e.sets.length > 0 && e.sets.every((s) => s.done) && (
+              {settings.coach && e.sets.some((s) => !s.warmup) && e.sets.filter((s) => !s.warmup).every((s) => s.done) && (
                 <View style={[styles.feelBox, { backgroundColor: t.inputBg }]}>
                   <Text style={{ color: t.muted, fontSize: 12.5, fontWeight: '700' }}>How did that feel? Next time adjusts to it.</Text>
                   <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
@@ -389,10 +395,10 @@ function SetRow({ t, n, s, bw, units, onChange, onToggle, onRemove }: { t: Theme
   const [wText, setWText] = useState(s.weight != null ? formatWeight(s.weight, units) : '');
   const [rText, setRText] = useState(s.reps != null ? String(s.reps) : '');
   const target = s.target ? (s.target.weight != null ? `${formatWeight(s.target.weight, units)} × ${s.target.reps}` : `${bw ? '' : '? × '}${s.target.reps}`) : '—';
-  const bg = s.done ? t.goodSoft : 'transparent';
+  const bg = s.done ? t.goodSoft : s.warmup ? t.inputBg : 'transparent';
   return (
     <Pressable onLongPress={onRemove} style={[styles.setRow, { backgroundColor: bg }]}>
-      <Text style={[styles.colSet, { color: t.muted, fontWeight: '700' }]}>{s.warmup ? 'W' : n}</Text>
+      <Text style={[styles.colSet, { color: s.warmup ? t.energy : t.muted, fontWeight: '700' }]}>{s.warmup ? 'W' : n}</Text>
       <Text style={[styles.colTarget, { color: t.muted, fontSize: 13 }]}>{target}</Text>
       {!bw && (
         <TextInput
@@ -424,7 +430,7 @@ function SetRow({ t, n, s, bw, units, onChange, onToggle, onRemove }: { t: Theme
         style={[styles.input, styles.colIn, { backgroundColor: s.done ? 'transparent' : t.inputBg, color: t.text }]}
         accessibilityLabel={`Set ${n} reps`}
       />
-      <Pressable onPress={onToggle} style={[styles.colCheck, styles.check, { backgroundColor: s.done ? t.good : t.inputBg }]} accessibilityRole="checkbox" accessibilityState={{ checked: s.done }} accessibilityLabel={`Set ${n} done`}>
+      <Pressable onPress={onToggle} style={[styles.colCheck, styles.check, { backgroundColor: s.done ? t.good : t.inputBg }]} accessibilityRole="checkbox" accessibilityState={{ checked: s.done }} accessibilityLabel={s.warmup ? 'Warm-up set done' : `Set ${n} done`}>
         <Ionicons name="checkmark" size={20} color={s.done ? '#fff' : t.faint} />
       </Pressable>
     </Pressable>

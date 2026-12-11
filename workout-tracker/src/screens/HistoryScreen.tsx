@@ -111,7 +111,7 @@ export function HistoryScreen({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 function WorkoutCard({ t, w, units, today, onPress }: { t: Theme; w: Workout; units: 'imperial' | 'metric'; today: string; onPress: () => void }) {
-  const sets = w.exercises.reduce((a, e) => a + e.sets.length, 0);
+  const sets = w.exercises.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0);
   const vol = w.exercises.reduce((a, e) => a + volumeOf(e.sets), 0);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.wCard, { backgroundColor: t.card, opacity: pressed ? 0.8 : 1 }, shadow(t)]}>
@@ -139,7 +139,7 @@ export function WorkoutDetail({ workout: w, onBack, onOpenExercise, onRepeat }: 
   const prs = newRecords(w, workouts.filter((x) => x.id !== w.id));
   const vol = w.exercises.reduce((a, e) => a + volumeOf(e.sets), 0);
   const muscles = new Map<Muscle, number>();
-  for (const e of w.exercises) for (const m of byId.get(e.exerciseId)?.primary ?? []) muscles.set(m, (muscles.get(m) ?? 0) + e.sets.length);
+  for (const e of w.exercises) for (const m of byId.get(e.exerciseId)?.primary ?? []) muscles.set(m, (muscles.get(m) ?? 0) + e.sets.filter((s) => !s.warmup).length);
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
